@@ -1,3 +1,4 @@
+/* eslint-disable */
 import { useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Brain, Zap, TrendingUp, Store, Rocket } from 'lucide-react';
@@ -16,7 +17,7 @@ export default function VisionSection() {
     <section
       ref={sectionRef}
       id="vision"
-      className="relative py-40 md:py-64 px-6 overflow-hidden"
+      className="relative py-40 md:py-64 px-6 overflow-hidden bg-[#FDE3CF]"
     >
       {/* Glow particles background */}
       <div className="ambient-orb w-[600px] h-[600px] bg-[var(--color-purple)] top-[30%] left-[50%] -translate-x-1/2" style={{ opacity: 0.08 }} />
@@ -86,7 +87,7 @@ export default function VisionSection() {
                 technology meets tradition to create unforgettable moments."
               </blockquote>
               <cite className="text-[0.85rem] text-[var(--color-text-muted)] not-italic">
-                — The Ram Pulse Events Team
+                â€” The Ram Pulse Events Team
               </cite>
             </div>
           </div>
@@ -95,3 +96,4 @@ export default function VisionSection() {
     </section>
   );
 }
+

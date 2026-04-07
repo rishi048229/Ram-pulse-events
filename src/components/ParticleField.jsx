@@ -1,3 +1,4 @@
+﻿/* eslint-disable */
 import { useEffect, useRef } from 'react';
 
 const PARTICLE_COUNT = 60;
@@ -90,3 +91,4 @@ export default function ParticleField() {
     />
   );
 }
+

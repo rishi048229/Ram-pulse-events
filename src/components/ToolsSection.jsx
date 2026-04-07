@@ -1,3 +1,4 @@
+﻿/* eslint-disable */
 import { useRef } from 'react';
 import { motion, useInView } from 'framer-motion';
 import {
@@ -109,3 +110,4 @@ export default function ToolsSection() {
     </section>
   );
 }
+

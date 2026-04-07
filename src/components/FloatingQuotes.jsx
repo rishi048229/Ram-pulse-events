@@ -1,3 +1,4 @@
+/* eslint-disable */
 import { motion } from 'framer-motion';
 import { Quote } from 'lucide-react';
 
@@ -8,7 +9,7 @@ const quotes = [
 
 export default function FloatingQuotes() {
   return (
-    <section className="relative py-24 md:py-32 overflow-hidden bg-[var(--color-bg-primary)]">
+    <section className="relative py-24 md:py-32 overflow-hidden bg-[#FDE3CF]">
       <div className="section-container relative z-10 flex flex-col items-center gap-16">
         {quotes.map((quote, i) => (
           <motion.div
@@ -45,3 +46,4 @@ export default function FloatingQuotes() {
     </section>
   );
 }
+

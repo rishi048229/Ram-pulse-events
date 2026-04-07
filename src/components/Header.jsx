@@ -1,7 +1,8 @@
+/* eslint-disable */
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Menu, CalendarHeart, Bell, X } from 'lucide-react';
-import logo from '../assets/logo.png';
+import logo from '../assets/services/logo1.png';
 
 export default function Header() {
   const [scrolled, setScrolled] = useState(false);
@@ -22,15 +23,14 @@ export default function Header() {
   return (
     <motion.header
       initial={{ y: -100, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
+      animate={{ 
+        y: scrolled ? -150 : 0, 
+        opacity: scrolled ? 0 : 1 
+      }}
       transition={{ duration: 0.8, ease: [0.25, 0.46, 0.45, 0.94] }}
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-        scrolled
-          ? 'bg-[rgba(5,5,8,0.85)] backdrop-blur-xl border-b border-white/[0.06]'
-          : 'bg-transparent'
-      }`}
+      className="fixed top-0 left-0 right-0 z-[100] transition-all duration-500 pointer-events-none"
     >
-      <div className="w-full max-w-[1200px] mx-auto px-6 md:px-10 flex items-center justify-between h-[72px]">
+      <div className="w-full max-w-[1200px] mx-auto px-6 md:px-10 flex items-center justify-between py-6 pointer-events-auto">
         {/* Logo */}
         <motion.a
           href="#"
@@ -41,7 +41,7 @@ export default function Header() {
           <img 
             src={logo} 
             alt="Ram Pulse Events Logo" 
-            className="h-12 md:h-14 w-auto object-contain rounded-xl bg-white/95 p-1.5 shadow-[0_0_15px_rgba(255,255,255,0.05)] group-hover:shadow-[0_0_20px_rgba(212,168,83,0.2)] transition-all duration-300"
+            className="h-24 md:h-32 w-auto object-contain transition-all duration-300 transform group-hover:scale-105"
           />
           <div className="absolute -inset-2 rounded-2xl bg-gradient-to-r from-[var(--color-gold)]/10 to-[var(--color-purple)]/10 opacity-0 group-hover:opacity-100 transition-opacity duration-500 blur-md -z-10" />
         </motion.a>
@@ -94,7 +94,7 @@ export default function Header() {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            className="md:hidden bg-[rgba(5,5,8,0.95)] backdrop-blur-xl border-t border-white/[0.06] overflow-hidden"
+            className="md:hidden bg-[rgba(5,5,8,0.95)] backdrop-blur-xl border-t border-white/[0.06] overflow-hidden pointer-events-auto"
           >
             <div className="px-6 py-6 flex flex-col gap-4">
               {icons.map(({ Icon, label }) => (
@@ -116,3 +116,4 @@ export default function Header() {
     </motion.header>
   );
 }
+

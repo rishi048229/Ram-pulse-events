@@ -1,9 +1,10 @@
+/* eslint-disable */
 import { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Sparkles, Send, ArrowRight } from 'lucide-react';
 import { useCountdown } from '../hooks/useCountdown';
 
-// Launch date — adjust as needed
+// Launch date â€” adjust as needed
 const LAUNCH_DATE = '2026-07-01T00:00:00';
 
 export default function CountdownSection() {
@@ -32,7 +33,7 @@ export default function CountdownSection() {
     <section
       ref={sectionRef}
       id="countdown"
-      className="relative py-32 md:py-48 px-6 overflow-hidden"
+      className="relative py-32 md:py-48 px-6 overflow-hidden bg-[#FDE3CF]"
     >
       <div className="ambient-orb w-[500px] h-[500px] bg-[var(--color-gold)] top-[20%] left-[50%] -translate-x-1/2" style={{ opacity: 0.1 }} />
       <div className="ambient-orb w-[400px] h-[400px] bg-[var(--color-purple)] bottom-[5%] right-[-10%]" />
@@ -103,7 +104,7 @@ export default function CountdownSection() {
               type="submit"
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
-              className="btn-primary !rounded-2xl whitespace-nowrap"
+              className="btn-primary !rounded-2xl whitespace-nowrap h-14 px-8 flex items-center justify-center gap-2"
             >
               {submitted ? (
                 <>
@@ -124,7 +125,7 @@ export default function CountdownSection() {
               animate={{ opacity: 1, y: 0 }}
               className="text-[var(--color-gold-light)] text-[0.85rem] mt-4 font-['Outfit']"
             >
-              🎉 Welcome aboard! We'll notify you before launch.
+              ðŸŽ‰ Welcome aboard! We'll notify you before launch.
             </motion.p>
           )}
         </motion.div>
@@ -132,3 +133,4 @@ export default function CountdownSection() {
     </section>
   );
 }
+

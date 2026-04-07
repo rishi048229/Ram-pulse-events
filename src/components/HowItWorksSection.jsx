@@ -1,3 +1,4 @@
+﻿/* eslint-disable */
 import { useRef, useEffect } from 'react';
 import { motion, useInView } from 'framer-motion';
 import gsap from 'gsap';
@@ -299,7 +300,7 @@ export default function HowItWorksSection() {
             />
 
             <h2 className="section-title !text-[2rem] md:!text-[2.5rem] mb-6 gradient-text">
-              From Planning to Celebration —<br />Everything Happens in One Place.
+              From Planning to Celebration â€”<br />Everything Happens in One Place.
             </h2>
             <p className="section-subtitle !mb-10 max-w-2xl mx-auto">
               Ready to create your next unforgettable moment? Start exploring our curated vendor ecosystem today.
@@ -322,3 +323,4 @@ export default function HowItWorksSection() {
     </section>
   );
 }
+

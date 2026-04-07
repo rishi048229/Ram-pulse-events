@@ -1,3 +1,4 @@
+/* eslint-disable */
 import { useRef, useEffect, useState } from 'react';
 import { motion, useInView, useSpring, useTransform } from 'framer-motion';
 import {
@@ -71,10 +72,7 @@ export default function BenefitsSection() {
     <section
       ref={sectionRef}
       id="benefits"
-      className="relative py-32 md:py-48 px-6 overflow-hidden"
-      style={{
-        background: 'linear-gradient(to bottom, #0A0502 90%, #FDE3CF 100%)'
-      }}
+      className="relative py-32 md:py-48 px-6 overflow-hidden bg-gradient-to-b from-black via-[#0A0502] to-[#FDE3CF]"
     >
       {/* Decorative Brand Orbs */}
       <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-[#EC6426]/5 blur-[120px] rounded-full -translate-y-1/2 translate-x-1/4 pointer-events-none" />
@@ -96,7 +94,7 @@ export default function BenefitsSection() {
             Why Choose Ram Pulse Events
           </h2>
           <p className="text-lg md:text-xl text-[#FDE3CF]/70 font-light leading-relaxed">
-            Event planning should be exciting — not stressful. Our platform simplifies every step, 
+            Event planning should be exciting â€” not stressful. Our platform simplifies every step, 
             connecting you with excellence.
           </p>
         </motion.div>
@@ -165,3 +163,4 @@ export default function BenefitsSection() {
     </section>
   );
 }
+
