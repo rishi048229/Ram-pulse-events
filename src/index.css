@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+:root {
+  /* Brand Colors */
+  --color-orange: #EC6426;
+  --color-orange-light: #f08351;
+  --color-orange-dark: #cc541d;
+  
+  --color-yellow: #F8A91F;
+  --color-yellow-light: #f9ba4c;
+  
+  --color-cream: #FDE3CF;
+  --color-cream-light: #fef1e7;
+  
+  --color-brown: #632713;
+  --color-brown-light: #823419;
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+
+  /* Shadows */
+  --shadow-sm: 0 4px 6px -1px rgba(99, 39, 19, 0.1), 0 2px 4px -1px rgba(99, 39, 19, 0.06);
+  --shadow-md: 0 10px 15px -3px rgba(99, 39, 19, 0.1), 0 4px 6px -2px rgba(99, 39, 19, 0.05);
+  --shadow-lg: 0 20px 25px -5px rgba(99, 39, 19, 0.1), 0 10px 10px -5px rgba(99, 39, 19, 0.04);
+  
+  /* Radii */
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 9999px;
+
+  /* Spacing */
+  --spacing-section: 80px;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-cream-light);
+  color: var(--color-brown);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+  transition: color 0.2s;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  outline: none;
+}
+
+/* Utilities */
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.text-gradient {
+  background: linear-gradient(135deg, var(--color-orange), var(--color-yellow));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
