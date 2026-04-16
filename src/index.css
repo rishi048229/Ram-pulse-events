@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+
+  color-scheme: light;
+  color: #632713;
+  background-color: #FDE3CF;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+/* Custom Utilities for Premium Look */
+@layer components {
+  .glass-card {
+    @apply bg-white/70 backdrop-blur-xl border border-white/20 shadow-xl;
+  }
+  
+  .glow-orange {
+    @apply shadow-[0_0_20px_rgba(236,100,38,0.2)];
+  }
+}
+
+/* Base custom styles using brand palette */
+h1, h2, h3, h4, h5, h6 {
+  color: #632713;
+}
+
+.bg-brand-orange { background-color: #EC6426; }
+.bg-brand-yellow { background-color: #F8A91F; }
+.bg-brand-cream { background-color: #FDE3CF; }
+.text-brand-brown { color: #632713; }

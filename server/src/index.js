@@ -1,0 +1,86 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import pool from './config/database.js';
+import logger from './utils/logger.js';
+import { errorHandler, notFoundHandler } from './middleware/errorMiddleware.js';
+
+// Route imports
+import authRoutes from './routes/authRoutes.js';
+import vendorRoutes from './routes/vendorRoutes.js';
+import serviceRoutes from './routes/serviceRoutes.js';
+import bookingRoutes from './routes/bookingRoutes.js';
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// ========================
+// GLOBAL MIDDLEWARE
+// ========================
+
+app.use(cors({
+  origin: process.env.CLIENT_URL || 'http://localhost:5173',
+  credentials: true,
+}));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Request logger (dev only)
+if (process.env.NODE_ENV === 'development') {
+  app.use((req, res, next) => {
+    logger.debug(`${req.method} ${req.originalUrl}`);
+    next();
+  });
+}
+
+// ========================
+// HEALTH CHECK
+// ========================
+
+app.get('/api/health', async (req, res) => {
+  try {
+    const dbResult = await pool.query('SELECT NOW()');
+    res.status(200).json({
+      status: 'UP',
+      timestamp: new Date().toISOString(),
+      database: 'Connected',
+      dbTime: dbResult.rows[0].now,
+    });
+  } catch (error) {
+    res.status(503).json({
+      status: 'DEGRADED',
+      timestamp: new Date().toISOString(),
+      database: 'Disconnected',
+      error: error.message,
+    });
+  }
+});
+
+// ========================
+// API ROUTES
+// ========================
+
+app.use('/api/auth', authRoutes);
+app.use('/api/vendors', vendorRoutes);
+app.use('/api/services', serviceRoutes);
+app.use('/api/bookings', bookingRoutes);
+
+// ========================
+// ERROR HANDLING (must be last)
+// ========================
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+// ========================
+// START SERVER
+// ========================
+
+app.listen(PORT, () => {
+  logger.info(`🚀 Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
+  logger.info(`📡 API available at http://localhost:${PORT}/api`);
+});
+
+export default app;
