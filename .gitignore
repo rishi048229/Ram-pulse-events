@@ -25,3 +25,7 @@ server/.env
 *.njsproj
 *.sln
 *.sw?
+
+# Data & Scripts
+server/uploads/
+scratch/
