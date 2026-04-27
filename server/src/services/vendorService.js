@@ -228,31 +228,36 @@ const VendorService = {
    * Handle mandatory onboarding completion (KYC + Photos + Profile).
    */
   async completeOnboarding(vendorId, files, body) {
+    logger.info(`Starting onboarding completion for vendor ID: ${vendorId}`);
+    
     const vendor = await VendorModel.findById(vendorId);
     if (!vendor) {
+      logger.error(`Vendor not found during onboarding: ${vendorId}`);
       throw Object.assign(new Error('Vendor not found.'), { statusCode: 404 });
     }
 
     const uploadFile = async (file, folder) => {
-      // Safely check if file and file.path exist to avoid 'Empty file' errors
-      if (!file || !file.path) return null;
+      if (!file || !file.path) {
+        logger.debug(`No file provided for ${folder}`);
+        return null;
+      }
       try {
         const uploaded = await cloudinary.uploader.upload(file.path, {
           folder: `ram-pulse/vendors/${vendorId}/${folder}`,
           resource_type: 'auto',
         });
+        logger.debug(`File uploaded to ${folder}: ${uploaded.secure_url}`);
         return uploaded.secure_url;
       } catch (err) {
-        logger.error(`Cloudinary upload failed for folder ${folder}:`, err.message);
-        return null; // Return null instead of crashing the whole process
+        logger.error(`Cloudinary upload failed for ${folder} (vendor: ${vendorId}):`, err.message);
+        return null; 
       }
     };
 
     try {
-      logger.debug(`Onboarding data received for vendor ${vendorId}:`, JSON.stringify(body, null, 2));
-
       // 1. Sync User data if provided (name, phone)
       if (body.name || body.phone) {
+        logger.debug(`Syncing user data for vendor ${vendorId}: name=${body.name}, phone=${body.phone}`);
         await pool.query(
           `UPDATE users SET 
              name = COALESCE($1, name), 
@@ -263,6 +268,7 @@ const VendorService = {
       }
 
       // 2. Upload all files in parallel
+      logger.debug(`Processing file uploads for vendor ${vendorId}`);
       const [aadhaarUrl, panUrl, businessProofUrl, businessPhotoUrl, selfieUrl, itrUrl] = await Promise.all([
         uploadFile(files.aadhaar?.[0], 'kyc'),
         uploadFile(files.pan?.[0], 'kyc'),
@@ -273,6 +279,7 @@ const VendorService = {
       ]);
 
       // 3. Update Vendor profile with text fields and file URLs
+      logger.debug(`Updating database record for vendor ${vendorId}`);
       const updatedVendor = await VendorModel.completeOnboarding(vendorId, {
         business_name: body.business_name || vendor.business_name,
         city: body.city || vendor.city,
@@ -290,18 +297,22 @@ const VendorService = {
       });
 
       if (!updatedVendor) {
-        logger.error(`No vendor record found to update for ID: ${vendorId}`);
-        throw new Error('Failed to update vendor record.');
+        logger.error(`Database update failed for vendor ID: ${vendorId}`);
+        throw new Error('Failed to update vendor record in database.');
       }
 
-      logger.info(`Vendor onboarding successfully saved to DB: ${vendorId}`);
-      // Return merged data to reflect user table changes too
-      return { ...updatedVendor, name: body.name || vendor.name, phone: body.phone || vendor.phone };
+      logger.info(`Onboarding completed successfully for vendor: ${vendorId}`);
+      return { 
+        ...updatedVendor, 
+        name: body.name || vendor.name, 
+        phone: body.phone || vendor.phone 
+      };
     } catch (error) {
-      logger.error(`Onboarding persistence failed for vendor ${vendorId}:`, error.message);
-      throw error; // Let the controller catch it
+      logger.error(`Critical error during onboarding for vendor ${vendorId}:`, error.stack);
+      throw error;
     }
   },
+
 };
 
 export default VendorService;

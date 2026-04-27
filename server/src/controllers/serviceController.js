@@ -1,5 +1,8 @@
 import ServiceModel from '../models/serviceModel.js';
 import VendorModel from '../models/vendorModel.js';
+import cloudinary from '../config/cloudinary.js';
+import fs from 'fs';
+
 
 /**
  * POST /api/services
@@ -12,19 +15,42 @@ export const createService = async (req, res, next) => {
       return res.status(404).json({ error: 'Vendor profile not found.' });
     }
 
-    const { service_type, starting_price, negotiable, service_area } = req.body;
+    let image_url = req.body.image_url;
 
-    if (!service_type) {
-      return res.status(400).json({ error: 'service_type is required.' });
+    // Handle image upload
+    if (req.file) {
+      try {
+        const result = await cloudinary.uploader.upload(req.file.path, {
+          folder: 'service_images',
+          resource_type: 'auto'
+        });
+        image_url = result.secure_url;
+        // Clean up temp file
+        fs.unlinkSync(req.file.path);
+      } catch (uploadError) {
+        console.error('Cloudinary upload error:', uploadError);
+        // Continue without image if upload fails? Or return error?
+        // Let's return error for critical image upload if provided.
+        return res.status(500).json({ error: 'Failed to upload image.' });
+      }
     }
 
     const service = await ServiceModel.createService({
       vendor_id: vendor.id,
       service_type,
-      starting_price,
+      title,
+      description,
+      starting_price: parseFloat(starting_price) || 0,
+      base_price: parseInt(base_price) || 0,
+      price_unit,
+      category,
+      status,
+      badge,
+      image_url,
       negotiable,
       service_area,
     });
+
 
     res.status(201).json({ message: 'Service created.', service });
   } catch (error) {
@@ -33,8 +59,25 @@ export const createService = async (req, res, next) => {
 };
 
 /**
+ * GET /api/services/vendor
+ * Get all services for the authenticated vendor (from JWT).
+ */
+export const getMyServices = async (req, res, next) => {
+  try {
+    const vendor = await VendorModel.findByUserId(req.user.id);
+    if (!vendor) {
+      return res.status(404).json({ error: 'Vendor profile not found.' });
+    }
+    const services = await ServiceModel.findServicesByVendor(vendor.id);
+    res.status(200).json({ services });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * GET /api/services/vendor/:vendorId
- * Get all services for a vendor (with packages).
+ * Get all services for a vendor (with packages). Public.
  */
 export const getVendorServices = async (req, res, next) => {
   try {
@@ -61,13 +104,29 @@ export const updateService = async (req, res, next) => {
       return res.status(403).json({ error: 'You do not own this service.' });
     }
 
-    const allowedFields = ['service_type', 'starting_price', 'negotiable', 'service_area'];
+    const allowedFields = ['service_type', 'title', 'description', 'starting_price', 'base_price', 'price_unit', 'category', 'status', 'badge', 'image_url', 'negotiable', 'service_area'];
     const updates = {};
     for (const key of allowedFields) {
       if (req.body[key] !== undefined) {
         updates[key] = req.body[key];
       }
     }
+
+    // Handle image upload update
+    if (req.file) {
+      try {
+        const result = await cloudinary.uploader.upload(req.file.path, {
+          folder: 'service_images',
+          resource_type: 'auto'
+        });
+        updates.image_url = result.secure_url;
+        fs.unlinkSync(req.file.path);
+      } catch (uploadError) {
+        console.error('Cloudinary upload error:', uploadError);
+        return res.status(500).json({ error: 'Failed to upload image.' });
+      }
+    }
+
 
     const updated = await ServiceModel.updateService(req.params.id, updates);
     res.status(200).json({ message: 'Service updated.', service: updated });
@@ -151,6 +210,78 @@ export const getServicePackages = async (req, res, next) => {
   }
 };
 
+/**
+ * PATCH /api/services/:serviceId/packages/:packageId
+ * Update a package.
+ */
+export const updatePackage = async (req, res, next) => {
+  try {
+    const vendor = await VendorModel.findByUserId(req.user.id);
+    const service = await ServiceModel.findServiceById(req.params.serviceId);
+
+    if (!service) return res.status(404).json({ error: 'Service not found.' });
+    if (service.vendor_id !== vendor.id) return res.status(403).json({ error: 'You do not own this service.' });
+
+    const allowedFields = ['package_name', 'description', 'price', 'inclusions', 'max_guests', 'delivery_days', 'is_popular'];
+    const updates = {};
+    for (const key of allowedFields) {
+      if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
+
+    const updated = await ServiceModel.updatePackage(req.params.packageId, updates);
+    if (!updated) return res.status(404).json({ error: 'Package not found.' });
+
+    res.status(200).json({ message: 'Package updated.', package: updated });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * DELETE /api/services/:serviceId/packages/:packageId
+ * Delete a package.
+ */
+export const deletePackage = async (req, res, next) => {
+  try {
+    const vendor = await VendorModel.findByUserId(req.user.id);
+    const service = await ServiceModel.findServiceById(req.params.serviceId);
+
+    if (!service) return res.status(404).json({ error: 'Service not found.' });
+    if (service.vendor_id !== vendor.id) return res.status(403).json({ error: 'You do not own this service.' });
+
+    const deleted = await ServiceModel.deletePackage(req.params.packageId);
+    if (!deleted) return res.status(404).json({ error: 'Package not found.' });
+
+    res.status(200).json({ success: true, message: 'Package deleted.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PATCH /api/services/:serviceId/packages/reorder
+ * Reorder packages by updating sort_order.
+ */
+export const reorderPackages = async (req, res, next) => {
+  try {
+    const vendor = await VendorModel.findByUserId(req.user.id);
+    const service = await ServiceModel.findServiceById(req.params.serviceId);
+
+    if (!service) return res.status(404).json({ error: 'Service not found.' });
+    if (service.vendor_id !== vendor.id) return res.status(403).json({ error: 'You do not own this service.' });
+
+    const { orderedIds } = req.body;
+    if (!Array.isArray(orderedIds)) {
+      return res.status(400).json({ error: 'orderedIds must be an array of package UUIDs.' });
+    }
+
+    await ServiceModel.reorderPackages(orderedIds);
+    res.status(200).json({ success: true, message: 'Packages reordered.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // ========================
 // MARKETPLACE SEARCH
 // ========================
@@ -175,3 +306,4 @@ export const searchServices = async (req, res, next) => {
     next(error);
   }
 };
+

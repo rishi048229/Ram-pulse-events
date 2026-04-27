@@ -180,7 +180,20 @@ export const toggleAvailability = async (req, res, next) => {
  */
 export const completeOnboarding = async (req, res, next) => {
   try {
-    const vendorProfile = await VendorModel.findByUserId(req.user.id);
+    let vendorProfile = await VendorModel.findByUserId(req.user.id);
+    
+    // Safety check: if vendor profile doesn't exist, create a basic one first
+    if (!vendorProfile) {
+      // Import pool if needed (it assumes it is available or accessed via Model)
+      // Actually, we can use VendorModel.create
+      vendorProfile = await VendorModel.create({
+        user_id: req.user.id,
+        business_name: req.body.business_name || 'My Business',
+        city: req.body.city || '',
+      });
+      console.log(`Auto-created missing vendor profile for user ${req.user.id} during onboarding.`);
+    }
+
     const updatedVendor = await VendorService.completeOnboarding(vendorProfile.id, req.files, req.body);
     res.status(200).json({ 
       message: 'Onboarding completed successfully.', 
@@ -190,3 +203,4 @@ export const completeOnboarding = async (req, res, next) => {
     next(error);
   }
 };
+

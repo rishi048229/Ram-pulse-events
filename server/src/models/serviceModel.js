@@ -8,12 +8,12 @@ const ServiceModel = {
   /**
    * Create a service for a vendor.
    */
-  async createService({ vendor_id, service_type, starting_price, negotiable, service_area }) {
+  async createService({ vendor_id, service_type, title, description, starting_price, base_price, price_unit, category, status, badge, image_url, negotiable, service_area }) {
     const result = await pool.query(
-      `INSERT INTO vendor_services (vendor_id, service_type, starting_price, negotiable, service_area)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO vendor_services (vendor_id, service_type, title, description, starting_price, base_price, price_unit, category, status, badge, image_url, negotiable, service_area)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING *`,
-      [vendor_id, service_type, starting_price, negotiable ?? true, service_area || []]
+      [vendor_id, service_type, title || null, description || null, starting_price || 0, base_price || 0, price_unit || 'FIXED', category || 'OTHER', status || 'DRAFT', badge || null, image_url || null, negotiable ?? true, service_area || []]
     );
     return result.rows[0];
   },
@@ -127,6 +127,28 @@ const ServiceModel = {
       [id]
     );
     return result.rows[0];
+  },
+
+  /**
+   * Reorder packages by updating sort_order.
+   */
+  async reorderPackages(orderedIds) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (let i = 0; i < orderedIds.length; i++) {
+        await client.query(
+          `UPDATE vendor_packages SET sort_order = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+          [i, orderedIds[i]]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   },
 
   // ========================
