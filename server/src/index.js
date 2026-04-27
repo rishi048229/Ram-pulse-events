@@ -10,6 +10,9 @@ import authRoutes from './routes/authRoutes.js';
 import vendorRoutes from './routes/vendorRoutes.js';
 import serviceRoutes from './routes/serviceRoutes.js';
 import bookingRoutes from './routes/bookingRoutes.js';
+import settingsRoutes from './routes/settingsRoutes.js';
+import analyticsRoutes from './routes/analyticsRoutes.js';
+import paymentsRoutes from './routes/paymentsRoutes.js';
 
 dotenv.config();
 
@@ -66,6 +69,9 @@ app.use('/api/auth', authRoutes);
 app.use('/api/vendors', vendorRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/bookings', bookingRoutes);
+app.use('/api/settings', settingsRoutes);
+app.use('/api/analytics', analyticsRoutes);
+app.use('/api/payments', paymentsRoutes);
 
 // ========================
 // ERROR HANDLING (must be last)

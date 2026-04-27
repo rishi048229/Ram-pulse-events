@@ -13,6 +13,10 @@ const initializeDatabase = async () => {
 
     // Drop all tables
     await pool.query(`
+      DROP TABLE IF EXISTS vendor_payments CASCADE;
+      DROP TABLE IF EXISTS analytic_entries CASCADE;
+      DROP TABLE IF EXISTS vendor_financials CASCADE;
+      DROP TABLE IF EXISTS vendor_settings CASCADE;
       DROP TABLE IF EXISTS notifications CASCADE;
       DROP TABLE IF EXISTS disputes CASCADE;
       DROP TABLE IF EXISTS vendor_documents CASCADE;
@@ -35,6 +39,11 @@ const initializeDatabase = async () => {
       DROP TYPE IF EXISTS payment_status CASCADE;
       DROP TYPE IF EXISTS dispute_status CASCADE;
       DROP TYPE IF EXISTS document_type CASCADE;
+      DROP TYPE IF EXISTS price_unit_type CASCADE;
+      DROP TYPE IF EXISTS service_category CASCADE;
+      DROP TYPE IF EXISTS service_status CASCADE;
+      DROP TYPE IF EXISTS service_badge CASCADE;
+      DROP TYPE IF EXISTS vendor_payment_status CASCADE;
     `);
 
     console.log('✅ Old tables and types dropped.');
