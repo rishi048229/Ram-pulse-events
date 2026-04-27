@@ -15,11 +15,12 @@ export default function VendorPortalLayout() {
   // Mandatory Onboarding Guard
   // Only allow access to the onboarding page if onboarding is not completed
   const isOnboardingPath = location.pathname === '/portal/onboarding';
-  const needsOnboarding = vendor && !vendor.onboarding_completed;
+  const needsOnboarding = vendor ? !vendor.onboarding_completed : false;
 
   if (needsOnboarding && !isOnboardingPath) {
     return <Navigate to="/portal/onboarding" replace />;
   }
+
 
   // If already onboarded, don't allow back to onboarding page
   if (!needsOnboarding && isOnboardingPath) {

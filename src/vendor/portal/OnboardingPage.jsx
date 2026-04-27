@@ -148,17 +148,23 @@ const OnboardingPage = () => {
 
       const result = await response.json();
       if (response.ok) {
-        updateVendorProfile({ onboarding_completed: true, ...result.vendor });
+        // Ensure result.vendor is valid before spreading
+        const vendorUpdate = result.vendor || {};
+        updateVendorProfile({ onboarding_completed: true, ...vendorUpdate });
         navigate('/portal/dashboard');
       } else {
-        const errorMsg = result.error?.message || result.error || result.message || 'Failed to save onboarding data.';
-        setError(typeof errorMsg === 'string' ? errorMsg : 'Failed to save onboarding data.');
+        // Detailed error extraction
+        const errorMsg = result.error?.message || result.error || result.message || 'Server error occurred during onboarding.';
+        setError(typeof errorMsg === 'string' ? errorMsg : 'Onboarding failed. Please check your data and try again.');
+        console.error('Onboarding submission error:', result);
       }
     } catch (err) {
-      setError('Connection error. Please try again.');
+      console.error('Onboarding connection error:', err);
+      setError('Connection failed. Please ensure the server is running and try again.');
     } finally {
       setLoading(false);
     }
+
   };
 
   const steps = [
