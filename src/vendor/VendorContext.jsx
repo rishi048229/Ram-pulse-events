@@ -47,7 +47,7 @@ const MOCK_MESSAGES = [
     customerAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&q=80',
     eventType: 'Wedding',
     lastMessage: 'Can you provide a tasting session before we finalize?',
-    timestamp: '2026-04-09T10:30:00',
+    timestamp: '2026-05-25T17:15:00',
     unread: 2,
     messages: [
       { sender: 'customer', text: 'Hi, I am interested in your premium package for my wedding.', time: '10:00 AM' },
@@ -62,7 +62,7 @@ const MOCK_MESSAGES = [
     customerAvatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=100&q=80',
     eventType: 'Corporate Event',
     lastMessage: 'The menu looks great. Please confirm the final count.',
-    timestamp: '2026-04-08T16:45:00',
+    timestamp: '2026-05-24T16:45:00',
     unread: 0,
     messages: [
       { sender: 'customer', text: 'We need catering for 150 people for our annual town hall.', time: '3:00 PM' },
@@ -76,7 +76,7 @@ const MOCK_MESSAGES = [
     customerAvatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&q=80',
     eventType: 'Birthday Party',
     lastMessage: 'Can we add a chocolate fountain to the setup?',
-    timestamp: '2026-04-08T11:20:00',
+    timestamp: '2026-05-25T11:20:00',
     unread: 1,
     messages: [
       { sender: 'customer', text: 'Hi! Need catering for a kids birthday.', time: '11:00 AM' },
@@ -84,6 +84,21 @@ const MOCK_MESSAGES = [
       { sender: 'customer', text: 'Can we add a chocolate fountain to the setup?', time: '11:20 AM' },
     ],
   },
+  {
+    id: 'm-004',
+    customerName: 'Sneha Patil',
+    customerAvatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&q=80',
+    eventType: 'Wedding',
+    lastMessage: 'Thank you for making our reception dinner absolutely perfect!',
+    timestamp: '2026-05-11T12:00:00',
+    unread: 0,
+    messages: [
+      { sender: 'customer', text: 'Hi Rajesh, everything is ready for tomorrow?', time: '5:00 PM' },
+      { sender: 'vendor', text: 'Yes, Sneha! Our team will arrive at the Shivajinagar venue by 3 PM to set up. All food preparations are on track.', time: '5:15 PM' },
+      { sender: 'customer', text: 'Perfect. Looking forward to the great food!', time: '5:30 PM' },
+      { sender: 'customer', text: 'Thank you for making our reception dinner absolutely perfect!', time: '12:00 PM' }
+    ]
+  }
 ];
 
 const MOCK_MONTHLY_DATA = [
@@ -107,9 +122,9 @@ export function VendorProvider({ children }) {
     return savedUser ? JSON.parse(savedUser) : null;
   });
 
-  const [bookings, setBookings] = useState([]);
-  const [messages] = useState([]);
-  const [monthlyData] = useState([]);
+  const [bookings, setBookings] = useState(MOCK_BOOKINGS);
+  const [messages, setMessages] = useState(MOCK_MESSAGES);
+  const [monthlyData] = useState(MOCK_MONTHLY_DATA);
 
   const login = (userData) => {
     setIsLoggedIn(true);
@@ -140,7 +155,8 @@ export function VendorProvider({ children }) {
   return (
     <VendorContext.Provider value={{
       isLoggedIn, vendor, bookings, messages, monthlyData,
-      login, logout, updateBookingStatus, setVendor, updateVendorProfile
+      login, logout, updateBookingStatus, setVendor, updateVendorProfile,
+      setMessages, setBookings
     }}>
       {children}
     </VendorContext.Provider>

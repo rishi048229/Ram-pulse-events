@@ -123,7 +123,8 @@ const AuthPage = () => {
         // Autofocus first OTP field
         setTimeout(() => otpRefs.current[0]?.focus(), 100);
       } else {
-        showToast(data.error || 'Failed to send OTP', 'error');
+        const errorMessage = typeof data.error === 'object' ? data.error.message : data.error;
+        showToast(errorMessage || 'Failed to send OTP', 'error');
       }
     } catch (err) {
       showToast('Server connection error', 'error');
@@ -200,7 +201,8 @@ const AuthPage = () => {
         // Final redirection logic will be handled by Layout or Context check
         setTimeout(() => navigate('/portal/dashboard'), 1000);
       } else {
-        showToast(data.error || 'Invalid verification code', 'error');
+        const errorMessage = typeof data.error === 'object' ? data.error.message : data.error;
+        showToast(errorMessage || 'Invalid verification code', 'error');
       }
     } catch (err) {
       showToast('Server connection error', 'error');
