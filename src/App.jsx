@@ -43,7 +43,7 @@ function App() {
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="bookings" element={<BookingsManagement />} />
             <Route path="messages" element={<MessageCenter />} />
-            <Route path="payments" element={<Payments />} />
+            <Route path="payments/*" element={<Payments />} />
             <Route path="profile" element={<ProfileManagement />} />
             <Route path="services" element={<ServicesManagement />} />
             <Route path="analytics" element={<Analytics />} />

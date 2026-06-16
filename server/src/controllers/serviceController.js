@@ -15,6 +15,20 @@ export const createService = async (req, res, next) => {
       return res.status(404).json({ error: 'Vendor profile not found.' });
     }
 
+    const {
+      service_type,
+      title,
+      description,
+      starting_price,
+      base_price,
+      price_unit,
+      category,
+      status,
+      badge,
+      negotiable,
+      service_area,
+    } = req.body;
+
     let image_url = req.body.image_url;
 
     // Handle image upload
@@ -47,7 +61,7 @@ export const createService = async (req, res, next) => {
       status,
       badge,
       image_url,
-      negotiable,
+      negotiable: negotiable === 'true' || negotiable === true || negotiable === '1',
       service_area,
     });
 
@@ -110,6 +124,16 @@ export const updateService = async (req, res, next) => {
       if (req.body[key] !== undefined) {
         updates[key] = req.body[key];
       }
+    }
+
+    if (updates.negotiable !== undefined) {
+      updates.negotiable = updates.negotiable === 'true' || updates.negotiable === true || updates.negotiable === '1';
+    }
+    if (updates.starting_price !== undefined) {
+      updates.starting_price = parseFloat(updates.starting_price) || 0;
+    }
+    if (updates.base_price !== undefined) {
+      updates.base_price = parseInt(updates.base_price) || 0;
     }
 
     // Handle image upload update
