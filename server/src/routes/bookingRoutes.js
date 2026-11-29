@@ -10,6 +10,7 @@ import {
   createManualBooking,
   getBookingStats,
   submitReview,
+  cancelMyBooking,
 } from '../controllers/bookingController.js';
 import { authenticate, authorize } from '../middleware/authMiddleware.js';
 
@@ -24,6 +25,7 @@ router.use(authenticate);
 
 router.post('/', authorize('customer'), createBooking);
 router.get('/customer/:customerId', getCustomerBookings);
+router.patch('/:id/cancel', authorize('customer'), cancelMyBooking);
 
 // ========================
 // VENDOR ROUTES

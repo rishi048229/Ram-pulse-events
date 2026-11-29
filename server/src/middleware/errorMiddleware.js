@@ -1,17 +1,23 @@
 /**
  * Global error handling middleware.
- * Catches all unhandled errors and returns a consistent JSON response.
+ * Returns `{ error: { message, code?, ...extra } }`. Expected errors (4xx) carry a
+ * machine-readable `code` the apps can branch on (e.g. DATE_FULL, LEAD_QUOTA_EXHAUSTED).
  */
 export const errorHandler = (err, req, res, next) => {
-  console.error('❌ Error:', err.message);
-  console.error(err.stack);
-
   const statusCode = err.statusCode || 500;
+  if (statusCode >= 500) {
+    console.error('❌ Error:', err.message);
+    console.error(err.stack);
+  }
 
   res.status(statusCode).json({
     error: {
-      message: err.message || 'Internal Server Error',
-      ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
+      message: statusCode >= 500 && process.env.NODE_ENV === 'production'
+        ? 'Internal Server Error'
+        : err.message || 'Internal Server Error',
+      ...(err.code && typeof err.code === 'string' && statusCode < 500 && { code: err.code }),
+      ...(err.extra && statusCode < 500 ? err.extra : {}),
+      ...(process.env.NODE_ENV === 'development' && statusCode >= 500 && { stack: err.stack }),
     },
   });
 };

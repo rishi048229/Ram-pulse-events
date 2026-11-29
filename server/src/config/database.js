@@ -1,8 +1,12 @@
 import pkg from 'pg';
-const { Pool } = pkg;
+const { Pool, types } = pkg;
 import dotenv from 'dotenv';
 
 dotenv.config();
+
+// Return DATE columns as plain 'YYYY-MM-DD' strings. Parsing them into JS Dates shifts the
+// day when the server is not on UTC (an event on the 5th came back as the 4th in IST).
+types.setTypeParser(1082, (value) => value);
 
 const pool = new Pool({
   user: process.env.DB_USER,

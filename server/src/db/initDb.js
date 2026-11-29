@@ -13,6 +13,12 @@ const initializeDatabase = async () => {
 
     // Drop all tables
     await pool.query(`
+      DROP TABLE IF EXISTS vendor_subscriptions CASCADE;
+      DROP TABLE IF EXISTS platform_orders CASCADE;
+      DROP TABLE IF EXISTS plans CASCADE;
+      DROP TABLE IF EXISTS lead_credit_ledger CASCADE;
+      DROP TABLE IF EXISTS leads CASCADE;
+      DROP TABLE IF EXISTS vendor_availability CASCADE;
       DROP TABLE IF EXISTS vendor_payments CASCADE;
       DROP TABLE IF EXISTS analytic_entries CASCADE;
       DROP TABLE IF EXISTS vendor_financials CASCADE;
@@ -54,6 +60,9 @@ const initializeDatabase = async () => {
 
     console.log('📝 Executing schema.sql...');
     await pool.query(schema);
+
+    const { runMigrations } = await import('./migrate.js');
+    await runMigrations();
 
     console.log('✅ Database Schema created successfully!');
 

@@ -1,5 +1,8 @@
 import VendorService from '../services/vendorService.js';
 import VendorModel from '../models/vendorModel.js';
+import BookingService from '../services/bookingService.js';
+import ReviewService from '../services/reviewService.js';
+import { isValidUUID } from '../utils/validator.js';
 
 /**
  * GET /api/vendors/profile
@@ -33,14 +36,8 @@ export const updateProfile = async (req, res, next) => {
  */
 export const listVendors = async (req, res, next) => {
   try {
-    const { city, verified, limit, offset } = req.query;
-    const vendors = await VendorService.listVendors({
-      city,
-      verified: verified === 'true' ? true : verified === 'false' ? false : undefined,
-      limit: parseInt(limit) || 50,
-      offset: parseInt(offset) || 0,
-    });
-    res.status(200).json({ vendors });
+    const result = await VendorService.listVendors(req.query);
+    res.status(200).json(result);
   } catch (error) {
     next(error);
   }
@@ -52,6 +49,7 @@ export const listVendors = async (req, res, next) => {
  */
 export const getVendorById = async (req, res, next) => {
   try {
+    if (!isValidUUID(req.params.id)) return res.status(404).json({ error: 'Vendor not found.' });
     const vendor = await VendorService.getPublicProfile(req.params.id);
 
     // Also fetch media portfolio and availability
@@ -233,3 +231,53 @@ export const completeOnboarding = async (req, res, next) => {
   }
 };
 
+
+// ========================
+// LISTING DETAILS & MARKETPLACE
+// ========================
+
+/** GET /api/vendors/me/listing — category form schema, saved details and booking rules. */
+export const getListing = async (req, res, next) => {
+  try {
+    res.status(200).json(await VendorService.getListing(req.user.id));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** PUT /api/vendors/me/listing — body: { details?, rules? } */
+export const updateListing = async (req, res, next) => {
+  try {
+    const listing = await VendorService.updateListing(req.user.id, req.body || {});
+    res.status(200).json({ message: 'Listing saved.', ...listing });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** GET /api/vendors/:id/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD — public availability. */
+export const getPublicCalendar = async (req, res, next) => {
+  try {
+    if (!isValidUUID(req.params.id)) return res.status(404).json({ error: 'Vendor not found.' });
+    const today = new Date(Date.now() + 5.5 * 3600 * 1000);
+    const from = req.query.from || today.toISOString().slice(0, 10);
+    const to = req.query.to || new Date(today.getTime() + 90 * 86400000).toISOString().slice(0, 10);
+    res.status(200).json(await BookingService.getCalendar(req.params.id, from, to));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** GET /api/vendors/:id/reviews — published, booking-verified reviews. */
+export const getPublicReviews = async (req, res, next) => {
+  try {
+    if (!isValidUUID(req.params.id)) return res.status(404).json({ error: 'Vendor not found.' });
+    const data = await ReviewService.listPublic(req.params.id, {
+      limit: parseInt(req.query.limit, 10) || 20,
+      offset: parseInt(req.query.offset, 10) || 0,
+    });
+    res.status(200).json(data);
+  } catch (error) {
+    next(error);
+  }
+};

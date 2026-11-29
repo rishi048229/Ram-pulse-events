@@ -14,11 +14,16 @@ import settingsRoutes from './routes/settingsRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
 import paymentsRoutes from './routes/paymentsRoutes.js';
 import messageRoutes from './routes/messageRoutes.js';
+import { catalogRoutes, planRoutes, leadRoutes, reviewRoutes } from './routes/marketplaceRoutes.js';
+import BookingService from './services/bookingService.js';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+// Behind a load balancer / reverse proxy in production: use the real client IP (fraud checks).
+if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : process.env.TRUST_PROXY);
 
 // ========================
 // GLOBAL MIDDLEWARE
@@ -74,6 +79,10 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/payments', paymentsRoutes);
 app.use('/api/messages', messageRoutes);
+app.use('/api/catalog', catalogRoutes);
+app.use('/api/plans', planRoutes);
+app.use('/api/leads', leadRoutes);
+app.use('/api/reviews', reviewRoutes);
 
 // ========================
 // ERROR HANDLING (must be last)
@@ -89,6 +98,11 @@ app.use(errorHandler);
 app.listen(PORT, () => {
   logger.info(`🚀 Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
   logger.info(`📡 API available at http://localhost:${PORT}/api`);
+
+  // Expire booking requests vendors did not answer and promote waitlists.
+  const sweep = () => BookingService.sweepExpired().catch((err) => logger.error(`Expiry sweep error: ${err.message}`));
+  setInterval(sweep, 5 * 60 * 1000).unref();
+  sweep();
 });
 
 export default app;

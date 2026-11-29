@@ -15,6 +15,10 @@ import {
   completeOnboarding,
   getAvailability,
   toggleAvailability,
+  getListing,
+  updateListing,
+  getPublicCalendar,
+  getPublicReviews,
 } from '../controllers/vendorController.js';
 import { authenticate, authorize } from '../middleware/authMiddleware.js';
 
@@ -46,6 +50,10 @@ router.post('/complete-onboarding',
   completeOnboarding
 );
 
+// Category listing details + booking rules
+router.get('/me/listing', authenticate, authorize('vendor'), getListing);
+router.put('/me/listing', authenticate, authorize('vendor'), updateListing);
+
 // Availability management
 router.get('/me/availability', authenticate, authorize('vendor'), getAvailability);
 router.post('/me/availability', authenticate, authorize('vendor'), toggleAvailability);
@@ -72,6 +80,10 @@ router.patch('/admin/:id/verify', authenticate, authorize('admin'), verifyVendor
 
 // Marketplace: list vendors
 router.get('/', listVendors);
+
+// Marketplace: availability calendar and verified reviews
+router.get('/:id/calendar', getPublicCalendar);
+router.get('/:id/reviews', getPublicReviews);
 
 // Marketplace: view a specific vendor
 router.get('/:id', getVendorById);

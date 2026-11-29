@@ -1,5 +1,20 @@
 import pool from '../config/database.js';
 
+/**
+ * Columns that are safe to show to anyone. Aadhaar/PAN numbers, KYC document URLs, email
+ * and phone must never leave through a public endpoint. The FSSAI number is reduced to a
+ * yes/no badge.
+ */
+const PUBLIC_COLUMNS = `
+  v.id, v.business_name, v.category, v.category_slug, v.description, v.city, v.experience,
+  v.verified_status, v.cover_photo_url, v.profile_image_url, v.business_photo_url,
+  v.service_radius, v.min_guests, v.max_guests, v.rating, v.total_reviews, v.service_areas,
+  v.event_types_covered, v.social_links, v.starting_price, v.booking_mode, v.slot_mode,
+  v.daily_capacity, v.response_hours, v.advance_percent, v.cancellation_policy,
+  v.completed_bookings, v.created_at,
+  (v.category_details - 'fssai_number') AS category_details,
+  jsonb_exists(v.category_details, 'fssai_number') AS has_fssai`;
+
 const VendorModel = {
   /**
    * Create vendor profile linked to a user.
@@ -65,27 +80,84 @@ const VendorModel = {
   /**
    * List all vendors with optional filters.
    */
-  async findAll({ city, verified, limit = 50, offset = 0 }) {
-    let query = `SELECT v.*, u.name, u.email, u.phone FROM vendors v JOIN users u ON v.user_id = u.id WHERE 1=1`;
+  async findAll({
+    category_slug, city, verified, q, min_price, max_price, min_rating, guests, instant,
+    available_on, detailFilters = [], sort = 'recommended', limit = 24, offset = 0,
+  }) {
+    // Marketplace search: PUBLIC columns only, with the filters customers actually use.
     const params = [];
+    const where = [`v.onboarding_completed = TRUE`, `COALESCE(vs.appear_in_search, TRUE) = TRUE`];
+    const add = (sql, value) => {
+      params.push(value);
+      where.push(sql.split('@').join(`$${params.length}`));
+    };
 
-    if (city) {
-      params.push(city);
-      query += ` AND v.city = $${params.length}`;
+    if (category_slug) add(`v.category_slug = @`, category_slug);
+    if (city) add(`(v.city ILIKE '%' || @ || '%' OR v.service_areas::text ILIKE '%' || @ || '%')`, city);
+    if (verified !== undefined) add(`v.verified_status = @`, verified);
+    if (q) add(`(v.business_name ILIKE '%' || @ || '%' OR v.description ILIKE '%' || @ || '%')`, q);
+    if (min_price !== undefined) add(`v.starting_price >= @`, min_price);
+    if (max_price !== undefined) add(`v.starting_price <= @`, max_price);
+    if (min_rating !== undefined) add(`v.rating >= @`, min_rating);
+    if (guests !== undefined) {
+      add(`COALESCE(NULLIF(v.category_details->>'min_guests','')::int, v.min_guests, 0) <= @`, guests);
+      add(`COALESCE(NULLIF(v.category_details->>'max_guests','')::int,
+                    NULLIF(v.category_details->>'floating_capacity','')::int,
+                    NULLIF(v.max_guests, 0), 1000000) >= @`, guests);
     }
-    if (verified !== undefined) {
-      params.push(verified);
-      query += ` AND v.verified_status = $${params.length}`;
+    if (instant) where.push(`v.booking_mode = 'instant'`);
+    if (available_on) {
+      add(`NOT EXISTS (SELECT 1 FROM vendor_availability a
+                        WHERE a.vendor_id = v.id AND a.blocked_date = @::date AND a.is_blocked)`, available_on);
+      add(`(SELECT COUNT(*) FILTER (WHERE b.slot = 'full_day')
+                 + GREATEST(COUNT(*) FILTER (WHERE b.slot = 'morning'), COUNT(*) FILTER (WHERE b.slot = 'evening'))
+              FROM bookings b
+             WHERE b.vendor_id = v.id AND b.event_date = @::date
+               AND b.booking_status IN ('accepted','confirmed')) < v.daily_capacity`, available_on);
+    }
+    // Keys come from the category schema (never from user input); values are parameters.
+    for (const fl of detailFilters) {
+      const txt = `v.category_details->>'${fl.key}'`;
+      if (fl.op === 'bool') where.push(`${txt} = 'true'`);
+      else if (fl.op === 'in_array') add(`jsonb_exists_any(v.category_details->'${fl.key}', @::text[])`, fl.values);
+      else if (fl.op === 'in') add(`${txt} = ANY(@::text[])`, fl.values);
+      else if (fl.op === 'min') add(`NULLIF(${txt}, '')::numeric >= @`, fl.value);
+      else if (fl.op === 'max') add(`NULLIF(${txt}, '')::numeric <= @`, fl.value);
     }
 
-    query += ` ORDER BY v.rating DESC, v.created_at DESC`;
-    params.push(limit);
-    query += ` LIMIT $${params.length}`;
-    params.push(offset);
-    query += ` OFFSET $${params.length}`;
+    const order = {
+      recommended: `featured DESC, v.rank_score DESC, v.verified_status DESC, v.completed_bookings DESC, v.created_at DESC`,
+      rating: `v.rank_score DESC, v.total_reviews DESC`,
+      price_low: `v.starting_price ASC NULLS LAST`,
+      price_high: `v.starting_price DESC NULLS LAST`,
+      newest: `v.created_at DESC`,
+    }[sort] || `v.rank_score DESC`;
 
-    const result = await pool.query(query, params);
+    params.push(Math.min(limit, 60), offset);
+    const result = await pool.query(
+      `SELECT ${PUBLIC_COLUMNS},
+              COALESCE((SELECT (p.features->>'featured_placement')::boolean
+                          FROM vendor_subscriptions s JOIN plans p ON p.code = s.plan_code
+                         WHERE s.vendor_id = v.id AND s.status IN ('trial','active') AND s.period_end > now()
+                         ORDER BY (s.status = 'active') DESC, s.period_end DESC LIMIT 1), FALSE) AS featured,
+              COUNT(*) OVER() AS total_count
+         FROM vendors v
+         LEFT JOIN vendor_settings vs ON vs.vendor_id = v.id
+        WHERE ${where.join(' AND ')}
+        ORDER BY ${order}
+        LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params
+    );
     return result.rows;
+  },
+
+  /** A vendor as the public may see it: no KYC, no documents, no contact details. */
+  async findPublicById(id) {
+    const result = await pool.query(
+      `SELECT ${PUBLIC_COLUMNS} FROM vendors v WHERE v.id = $1 AND v.onboarding_completed = TRUE`,
+      [id]
+    );
+    return result.rows[0];
   },
 
   /**
@@ -103,18 +175,9 @@ const VendorModel = {
    * Recalculate vendor rating from reviews.
    */
   async updateRating(vendorId) {
-    const result = await pool.query(
-      `SELECT COALESCE(AVG(rating), 0)::numeric(3,2) AS avg_rating,
-              COUNT(*)::int AS review_count
-       FROM reviews WHERE vendor_id = $1`,
-      [vendorId]
-    );
-    const { avg_rating, review_count } = result.rows[0];
-    await pool.query(
-      `UPDATE vendors SET rating = $1, total_reviews = $2 WHERE id = $3`,
-      [avg_rating, review_count, vendorId]
-    );
-    return { rating: avg_rating, total_reviews: review_count };
+    // Only published (verified, unflagged) reviews count — see services/reviewService.js.
+    const { default: ReviewService } = await import('../services/reviewService.js');
+    return ReviewService.recalculate(vendorId);
   },
 
   /**

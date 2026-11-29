@@ -3,6 +3,10 @@ import ServiceModel from '../models/serviceModel.js';
 import cloudinary from '../config/cloudinary.js';
 import pool from '../config/database.js';
 import logger from '../utils/logger.js';
+import { httpError } from '../utils/tx.js';
+import { getCategorySchema, sanitizeCategoryDetails, deriveStartingPrice, allFields } from '../config/categorySchemas.js';
+import PlanService from './planService.js';
+import ReviewService from './reviewService.js';
 
 const VendorService = {
   /**
@@ -35,7 +39,118 @@ const VendorService = {
     if (vendor.pan_number || vendor.pan_card_url) score += 15;
     if (vendor.profile_image_url || vendor.selfie_url) score += 15;
     if (vendor.business_photo_url) score += 10;
-    return Math.min(score, 100);
+    // Category listing details (prices, capacity, policies) are what customers filter on,
+    // so they carry 15% of the completion score.
+    return Math.min(Math.round(score * 0.85) + (vendor.listing_complete ? 15 : 0), 100);
+  },
+
+  /**
+   * Keep category_slug in step with the category label. When a vendor switches category
+   * the booking defaults for the new category apply and the listing must be re-checked.
+   */
+  async syncCategory(vendorId) {
+    const res = await pool.query(`SELECT category, category_slug, category_details FROM vendors WHERE id = $1`, [vendorId]);
+    const row = res.rows[0];
+    const schema = getCategorySchema(row?.category);
+    if (!row || !schema || schema.slug === row.category_slug) return;
+    const { details, missing } = sanitizeCategoryDetails(schema, row.category_details || {});
+    await pool.query(
+      `UPDATE vendors SET category_slug = $1, slot_mode = $2, daily_capacity = $3,
+              category_details = $4, listing_complete = $5, starting_price = $6
+        WHERE id = $7`,
+      [schema.slug, schema.slotMode, schema.defaultCapacity, JSON.stringify(details),
+        missing.length === 0, deriveStartingPrice(schema, details), vendorId]
+    );
+  },
+
+  /**
+   * Listing details + booking rules for the logged-in vendor, with the schema that
+   * describes which fields their category needs.
+   */
+  async getListing(userId) {
+    const vendor = await VendorModel.findByUserId(userId);
+    if (!vendor) throw httpError(404, 'Vendor profile not found.', 'VENDOR_NOT_FOUND');
+    const schema = getCategorySchema(vendor.category_slug || vendor.category);
+    const missing = schema ? sanitizeCategoryDetails(schema, vendor.category_details || {}).missing : [];
+    return {
+      category: vendor.category,
+      schema,
+      details: vendor.category_details || {},
+      missing,
+      listing_complete: vendor.listing_complete,
+      starting_price: vendor.starting_price,
+      rules: {
+        booking_mode: vendor.booking_mode,
+        daily_capacity: vendor.daily_capacity,
+        slot_mode: vendor.slot_mode,
+        response_hours: vendor.response_hours,
+        advance_percent: vendor.advance_percent,
+        cancellation_policy: vendor.cancellation_policy,
+        gstin: vendor.gstin || '',
+      },
+    };
+  },
+
+  async updateListing(userId, { details, rules }) {
+    const vendor = await VendorModel.findByUserId(userId);
+    if (!vendor) throw httpError(404, 'Vendor profile not found.', 'VENDOR_NOT_FOUND');
+    const schema = getCategorySchema(vendor.category_slug || vendor.category);
+    const fields = {};
+
+    if (details !== undefined) {
+      if (!schema) throw httpError(400, 'Choose your business category in Profile before adding listing details.', 'NO_CATEGORY');
+      const clean = sanitizeCategoryDetails(schema, details);
+      fields.category_details = JSON.stringify(clean.details);
+      fields.category_slug = schema.slug;
+      fields.listing_complete = clean.missing.length === 0;
+      fields.starting_price = deriveStartingPrice(schema, clean.details);
+      if (clean.details.min_guests) fields.min_guests = clean.details.min_guests;
+      const maxGuests = clean.details.max_guests || clean.details.floating_capacity;
+      if (maxGuests) fields.max_guests = maxGuests;
+    }
+
+    if (rules) {
+      const int = (v, lo, hi, label) => {
+        const n = parseInt(v, 10);
+        if (!Number.isInteger(n) || n < lo || n > hi) throw httpError(400, `${label} must be between ${lo} and ${hi}.`, 'VALIDATION');
+        return n;
+      };
+      if (rules.booking_mode !== undefined) {
+        if (!['request', 'instant'].includes(rules.booking_mode)) throw httpError(400, 'Invalid booking mode.', 'VALIDATION');
+        if (rules.booking_mode === 'instant') {
+          const ent = await PlanService.getEntitlements(vendor.id);
+          if (!ent.features.instant_booking) {
+            throw httpError(402, `Instant booking is not included in the ${ent.plan.name} plan.`, 'PLAN_UPGRADE_REQUIRED', { feature: 'instant_booking' });
+          }
+        }
+        fields.booking_mode = rules.booking_mode;
+      }
+      if (rules.slot_mode !== undefined) {
+        if (!['full_day', 'slots'].includes(rules.slot_mode)) throw httpError(400, 'Invalid slot mode.', 'VALIDATION');
+        fields.slot_mode = rules.slot_mode;
+      }
+      if (rules.daily_capacity !== undefined) fields.daily_capacity = int(rules.daily_capacity, 1, 50, 'Bookings per date');
+      if (rules.response_hours !== undefined) fields.response_hours = int(rules.response_hours, 1, 72, 'Response time');
+      if (rules.advance_percent !== undefined) fields.advance_percent = int(rules.advance_percent, 0, 100, 'Advance');
+      if (rules.cancellation_policy !== undefined) {
+        if (!['flexible', 'moderate', 'strict'].includes(rules.cancellation_policy)) throw httpError(400, 'Invalid cancellation policy.', 'VALIDATION');
+        fields.cancellation_policy = rules.cancellation_policy;
+      }
+      if (rules.gstin !== undefined) {
+        const gstin = String(rules.gstin || '').trim().toUpperCase();
+        if (gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) {
+          throw httpError(400, 'GSTIN is not in a valid format.', 'VALIDATION');
+        }
+        fields.gstin = gstin || null;
+      }
+    }
+
+    if (Object.keys(fields).length) {
+      const updated = await VendorModel.update(vendor.id, fields);
+      const percentage = this.calculateCompletionPercentage(updated);
+      await pool.query('UPDATE vendors SET profile_completed_percentage = $1 WHERE id = $2', [percentage, vendor.id]);
+    }
+    return this.getListing(userId);
   },
 
   /**
@@ -117,6 +232,7 @@ const VendorService = {
     }
     
     // Calculate and update profile completion percentage
+    await this.syncCategory(vendor.id);
     const finalVendorRes = await pool.query('SELECT * FROM vendors WHERE id = $1', [vendor.id]);
     const percentage = this.calculateCompletionPercentage(finalVendorRes.rows[0]);
     await pool.query('UPDATE vendors SET profile_completed_percentage = $1 WHERE id = $2', [percentage, vendor.id]);
@@ -216,42 +332,71 @@ const VendorService = {
   },
 
   async getReviews(vendorId) {
-    const result = await pool.query(
-      `SELECT r.*, u.name AS customer_name
-       FROM reviews r
-       JOIN users u ON r.customer_id = u.id
-       WHERE r.vendor_id = $1
-       ORDER BY r.created_at DESC`,
-      [vendorId]
-    );
-    return result.rows;
+    return ReviewService.listForVendor(vendorId);
   },
 
   async replyToReview(vendorId, reviewId, reply) {
-    const result = await pool.query(
-      `UPDATE reviews SET vendor_reply = $1
-       WHERE id = $2 AND vendor_id = $3
-       RETURNING *`,
-      [reply, reviewId, vendorId]
-    );
-    if (result.rows.length === 0) {
-      throw Object.assign(new Error('Review not found.'), { statusCode: 404 });
-    }
-    return result.rows[0];
+    return ReviewService.reply(vendorId, reviewId, reply);
   },
 
   /**
-   * List vendors for marketplace (public).
+   * Marketplace search (public). `query` is the raw query string object.
+   * Standard filters: category, city, q, min_price, max_price, min_rating, guests,
+   * verified, instant, date, sort, limit, offset.
+   * Category filters use the schema's field keys prefixed with `cd.`:
+   *   cd.cuisines=North Indian,Chinese   cd.outside_catering=true
+   *   cd.veg_price_per_plate.min=400     cd.veg_price_per_plate.max=900
    */
-  async listVendors(filters) {
-    return await VendorModel.findAll(filters);
+  async listVendors(query = {}) {
+    const num = (v) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v));
+    const schema = getCategorySchema(query.category);
+    if (query.category && !schema) return { vendors: [], total: 0 };
+
+    const detailFilters = [];
+    if (schema) {
+      const fields = new Map(allFields(schema).filter((f) => f.filter).map((f) => [f.key, f]));
+      for (const [param, raw] of Object.entries(query)) {
+        if (!param.startsWith('cd.') || typeof raw !== 'string' || raw === '') continue;
+        const [, key, bound] = param.split('.');
+        const field = fields.get(key);
+        if (!field) continue;
+        if (field.filter === 'bool') {
+          if (raw === 'true') detailFilters.push({ key, op: 'bool' });
+        } else if (field.filter === 'in') {
+          const values = raw.split(',').map((s) => s.trim()).filter((v) => field.options.includes(v));
+          if (values.length) detailFilters.push({ key, op: field.type === 'multiselect' ? 'in_array' : 'in', values });
+        } else if (field.filter === 'range' && ['min', 'max'].includes(bound) && num(raw) !== undefined) {
+          detailFilters.push({ key, op: bound, value: num(raw) });
+        }
+      }
+    }
+
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(query.date || '') && !Number.isNaN(Date.parse(query.date)) ? query.date : undefined;
+    const rows = await VendorModel.findAll({
+      category_slug: schema?.slug,
+      city: query.city ? String(query.city).slice(0, 100) : undefined,
+      q: query.q ? String(query.q).slice(0, 100) : undefined,
+      verified: query.verified === 'true' ? true : undefined,
+      min_price: num(query.min_price),
+      max_price: num(query.max_price),
+      min_rating: num(query.min_rating),
+      guests: num(query.guests),
+      instant: query.instant === 'true',
+      available_on: date,
+      detailFilters,
+      sort: query.sort,
+      limit: parseInt(query.limit, 10) || 24,
+      offset: parseInt(query.offset, 10) || 0,
+    });
+    const total = rows.length ? Number(rows[0].total_count) : 0;
+    return { vendors: rows.map(({ total_count, ...v }) => v), total };
   },
 
   /**
    * Get vendor public profile by ID.
    */
   async getPublicProfile(vendorId) {
-    const vendor = await VendorModel.findById(vendorId);
+    const vendor = await VendorModel.findPublicById(vendorId);
     if (!vendor) {
       throw Object.assign(new Error('Vendor not found.'), { statusCode: 404 });
     }
@@ -401,6 +546,7 @@ const VendorService = {
       );
 
       // Calculate and update profile completion percentage
+      await this.syncCategory(vendorId);
       const finalVendorRes = await pool.query('SELECT * FROM vendors WHERE id = $1', [vendorId]);
       const percentage = this.calculateCompletionPercentage(finalVendorRes.rows[0]);
       await pool.query('UPDATE vendors SET profile_completed_percentage = $1 WHERE id = $2', [percentage, vendorId]);
