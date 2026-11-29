@@ -1,23 +1,49 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { IconLock, IconCheck } from '@tabler/icons-react';
+import { motion } from 'framer-motion';
+import { IconLock } from '@tabler/icons-react';
 import { IFSCVerifier } from './IFSCVerifier';
+import { useVendor } from '../../../VendorContext';
+import api from '../../../../utils/api';
 
 export const BankAccountForm = () => {
   const navigate = useNavigate();
+  const { vendor } = useVendor();
   const [formData, setFormData] = useState({
-    holderName: 'Ram Managements',
+    holderName: '',
     bankName: '',
     accountNumber: '',
     confirmAccountNumber: '',
     ifsc: '',
-    accountType: 'Current'
+    accountType: 'Current',
   });
-  
+
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const { data } = await api.get('/payments/financials');
+        const f = data.financials || {};
+        setFormData((prev) => ({
+          ...prev,
+          holderName: f.account_holder_name || vendor?.business_name || vendor?.name || '',
+          bankName: f.bank_name || '',
+          ifsc: f.ifsc_code || '',
+        }));
+      } catch (err) {
+        setLoadError('Could not load existing account details.');
+        setFormData((prev) => ({
+          ...prev,
+          holderName: vendor?.business_name || vendor?.name || '',
+        }));
+      }
+    };
+    load();
+  }, [vendor]);
 
   const validateField = (name, value) => {
     switch (name) {
@@ -39,29 +65,28 @@ export const BankAccountForm = () => {
   const handleChange = (e) => {
     const { name, value } = e.target;
     const finalValue = name === 'ifsc' ? value.toUpperCase() : value;
-    
-    setFormData(prev => ({ ...prev, [name]: finalValue }));
-    
+    setFormData((prev) => ({ ...prev, [name]: finalValue }));
     const error = validateField(name, finalValue);
-    setErrors(prev => ({ ...prev, [name]: error }));
+    setErrors((prev) => ({ ...prev, [name]: error }));
   };
 
   const handleBlur = (e) => {
     const { name, value } = e.target;
     const error = validateField(name, value);
-    setErrors(prev => ({ ...prev, [name]: error }));
+    setErrors((prev) => ({ ...prev, [name]: error }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     const newErrors = {};
-    Object.keys(formData).forEach(key => {
+    Object.keys(formData).forEach((key) => {
+      if (key === 'accountType') return;
       const error = validateField(key, formData[key]);
       if (error) newErrors[key] = error;
     });
-
-    if (!formData.bankName) newErrors.bankName = 'Bank Name is required';
+    if (!formData.holderName.trim()) newErrors.holderName = 'Account holder name is required';
+    if (!formData.bankName) newErrors.bankName = 'Bank name is required';
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
@@ -69,122 +94,117 @@ export const BankAccountForm = () => {
     }
 
     setIsSubmitting(true);
-    
-    // Simulate API call
-    setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      await api.patch('/payments/financials', {
+        account_holder_name: formData.holderName.trim(),
+        account_number: formData.accountNumber,
+        ifsc_code: formData.ifsc,
+        bank_name: formData.bankName,
+      });
       setSuccess(true);
-      
-      setTimeout(() => {
-        navigate('/portal/payments');
-      }, 2500);
-    }, 1500);
+      setTimeout(() => navigate('/portal/payments'), 2500);
+    } catch (err) {
+      setErrors({ submit: err.response?.data?.error || 'Failed to save bank account.' });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (success) {
     return (
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         className="py-12 flex flex-col items-center text-center"
       >
-        <motion.div
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={{ duration: 0.4, ease: "easeOut" }}
-          className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mb-4"
-        >
+        <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mb-4">
           <svg className="w-8 h-8 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
-            <motion.path 
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 0.4, delay: 0.1 }}
-              strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" 
-            />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
           </svg>
-        </motion.div>
-        <h3 className="text-xl font-bold text-gray-900 mb-2">Bank account added successfully!</h3>
-        <p className="text-gray-500">Verification transfer initiated. Redirecting...</p>
+        </div>
+        <h3 className="text-xl font-bold text-gray-900 mb-2">Bank account saved successfully!</h3>
+        <p className="text-gray-500">Redirecting to payments...</p>
       </motion.div>
     );
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
+      {loadError && (
+        <p className="text-xs text-amber-600 bg-amber-50 px-3 py-2 rounded-lg">{loadError}</p>
+      )}
+      {errors.submit && (
+        <p className="text-xs text-red-600 bg-red-50 px-3 py-2 rounded-lg">{errors.submit}</p>
+      )}
+
       <div>
         <label className="block text-sm font-bold text-gray-700 mb-1">Account holder name</label>
-        <input 
-          type="text" 
+        <input
+          type="text"
           name="holderName"
           value={formData.holderName}
           onChange={handleChange}
           className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg focus:border-[#D85A30] outline-none"
         />
+        {errors.holderName && <p className="text-xs text-red-500 mt-1">{errors.holderName}</p>}
       </div>
 
       <div>
         <label className="block text-sm font-bold text-gray-700 mb-1">Bank name</label>
-        <select
+        <input
+          type="text"
           name="bankName"
           value={formData.bankName}
           onChange={handleChange}
+          placeholder="Auto-filled from IFSC or enter manually"
           className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg focus:border-[#D85A30] outline-none"
-        >
-          <option value="">Select Bank</option>
-          <option value="SBI">SBI</option>
-          <option value="HDFC">HDFC</option>
-          <option value="ICICI">ICICI</option>
-          <option value="Axis">Axis</option>
-          <option value="Kotak">Kotak</option>
-          <option value="Yes Bank">Yes Bank</option>
-          <option value="Other">Other</option>
-        </select>
+        />
         {errors.bankName && <p className="text-xs text-red-500 mt-1">{errors.bankName}</p>}
       </div>
 
       <div>
         <label className="block text-sm font-bold text-gray-700 mb-1">Account number</label>
-        <input 
+        <input
           type="password"
           name="accountNumber"
           value={formData.accountNumber}
           onChange={handleChange}
           onBlur={handleBlur}
           placeholder="9-18 digits"
-          className={`w-full px-4 py-2.5 bg-white border rounded-lg outline-none ${errors.accountNumber ? 'border-red-300 focus:border-red-500' : 'border-gray-200 focus:border-[#D85A30]'}`}
+          className={`w-full px-4 py-2.5 bg-white border rounded-lg outline-none ${errors.accountNumber ? 'border-red-300' : 'border-gray-200 focus:border-[#D85A30]'}`}
         />
         {errors.accountNumber && <p className="text-xs text-red-500 mt-1">{errors.accountNumber}</p>}
       </div>
 
       <div>
         <label className="block text-sm font-bold text-gray-700 mb-1">Confirm account number</label>
-        <input 
+        <input
           type="text"
           name="confirmAccountNumber"
           value={formData.confirmAccountNumber}
           onChange={handleChange}
           onBlur={handleBlur}
-          className={`w-full px-4 py-2.5 bg-white border rounded-lg outline-none ${errors.confirmAccountNumber ? 'border-red-300 focus:border-red-500' : 'border-gray-200 focus:border-[#D85A30]'}`}
+          className={`w-full px-4 py-2.5 bg-white border rounded-lg outline-none ${errors.confirmAccountNumber ? 'border-red-300' : 'border-gray-200 focus:border-[#D85A30]'}`}
         />
         {errors.confirmAccountNumber && <p className="text-xs text-red-500 mt-1">{errors.confirmAccountNumber}</p>}
       </div>
 
       <div>
         <label className="block text-sm font-bold text-gray-700 mb-1">IFSC code</label>
-        <input 
+        <input
           type="text"
           name="ifsc"
           value={formData.ifsc}
           onChange={handleChange}
           onBlur={handleBlur}
           placeholder="e.g. HDFC0001234"
-          className={`w-full px-4 py-2.5 bg-white border rounded-lg outline-none uppercase ${errors.ifsc ? 'border-red-300 focus:border-red-500' : 'border-gray-200 focus:border-[#D85A30]'}`}
+          className={`w-full px-4 py-2.5 bg-white border rounded-lg outline-none uppercase ${errors.ifsc ? 'border-red-300' : 'border-gray-200 focus:border-[#D85A30]'}`}
         />
         {errors.ifsc && <p className="text-xs text-red-500 mt-1">{errors.ifsc}</p>}
         {!errors.ifsc && formData.ifsc && (
-          <IFSCVerifier 
-            ifsc={formData.ifsc} 
-            onVerified={(bank) => setFormData(prev => ({ ...prev, bankName: bank }))} 
+          <IFSCVerifier
+            ifsc={formData.ifsc}
+            onVerified={(bank) => setFormData((prev) => ({ ...prev, bankName: bank || prev.bankName }))}
           />
         )}
       </div>
@@ -192,33 +212,20 @@ export const BankAccountForm = () => {
       <div>
         <label className="block text-sm font-bold text-gray-700 mb-2">Account type</label>
         <div className="flex gap-6">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input 
-              type="radio" 
-              name="accountType" 
-              value="Savings" 
-              checked={formData.accountType === 'Savings'}
-              onChange={handleChange}
-              className="text-[#D85A30] w-4 h-4"
-            />
-            <span className="text-sm font-medium text-gray-700">Savings</span>
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input 
-              type="radio" 
-              name="accountType" 
-              value="Current" 
-              checked={formData.accountType === 'Current'}
-              onChange={handleChange}
-              className="text-[#D85A30] w-4 h-4"
-            />
-            <span className="text-sm font-medium text-gray-700">Current</span>
-          </label>
+          {['Savings', 'Current'].map((type) => (
+            <label key={type} className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="radio"
+                name="accountType"
+                value={type}
+                checked={formData.accountType === type}
+                onChange={handleChange}
+                className="text-[#D85A30] w-4 h-4"
+              />
+              <span className="text-sm font-medium text-gray-700">{type}</span>
+            </label>
+          ))}
         </div>
-      </div>
-
-      <div className="bg-blue-50 text-blue-800 text-xs px-4 py-3 rounded-md font-medium">
-        A ₹1 verification transfer will be sent to confirm your account.
       </div>
 
       <button
@@ -235,7 +242,7 @@ export const BankAccountForm = () => {
 
       <div className="flex items-center justify-center gap-2 text-xs text-gray-400 mt-4">
         <IconLock size={14} />
-        Your banking details are encrypted with AES-256 and never stored in plaintext.
+        Your banking details are encrypted and stored securely.
       </div>
     </form>
   );

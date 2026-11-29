@@ -43,3 +43,36 @@ h1, h2, h3, h4, h5, h6 {
 .bg-brand-yellow { background-color: #F8A91F; }
 .bg-brand-cream { background-color: #FDE3CF; }
 .text-brand-brown { color: #632713; }
+
+@keyframes elite-shimmer {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+.elite-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.elite-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.16),
+    transparent
+  );
+  animation: elite-shimmer 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

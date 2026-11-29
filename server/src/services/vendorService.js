@@ -21,6 +21,24 @@ const VendorService = {
   },
 
   /**
+   * Calculate profile completion percentage dynamically.
+   */
+  calculateCompletionPercentage(vendor) {
+    let score = 0;
+    if (vendor.business_name) score += 10;
+    if (vendor.category) score += 5;
+    if (vendor.business_type) score += 5;
+    if (vendor.description) score += 10;
+    if (vendor.city) score += 10;
+    if (vendor.experience !== null && vendor.experience !== undefined) score += 5;
+    if (vendor.aadhaar_number || vendor.aadhaar_url) score += 15;
+    if (vendor.pan_number || vendor.pan_card_url) score += 15;
+    if (vendor.profile_image_url || vendor.selfie_url) score += 15;
+    if (vendor.business_photo_url) score += 10;
+    return Math.min(score, 100);
+  },
+
+  /**
    * Update vendor profile.
    */
   async updateProfile(userId, updates, files) {
@@ -58,7 +76,7 @@ const VendorService = {
       }
     }
 
-    // Update user fields if provided (phone)
+    // Update user fields if provided (phone, onboarding_completed)
     if (updates.phone) {
       await pool.query(
         `UPDATE users SET phone = $1 WHERE id = $2`,
@@ -66,15 +84,29 @@ const VendorService = {
       );
     }
 
+    if (updates.onboarding_completed !== undefined) {
+      const onboardVal = updates.onboarding_completed === 'true' || updates.onboarding_completed === true;
+      await pool.query(
+        `UPDATE users SET onboarding_completed = $1 WHERE id = $2`,
+        [onboardVal, vendor.user_id]
+      );
+    }
+
     const allowedFields = [
-      'business_name', 'description', 'city', 'experience',
-      'aadhaar_number', 'pan_number', 'service_radius', 'cover_photo_url', 
-      'profile_image_url', 'min_guests', 'max_guests', 'itr_url'
+      'business_name', 'category', 'business_type', 'description', 'city', 'experience',
+      'aadhaar_number', 'pan_number', 'service_radius', 'cover_photo_url',
+      'profile_image_url', 'min_guests', 'max_guests', 'itr_url', 'onboarding_completed',
+      'service_areas', 'event_types_covered', 'social_links',
     ];
     const filtered = {};
     for (const key of allowedFields) {
       if (updates[key] !== undefined) {
-        filtered[key] = updates[key];
+        if (['service_areas', 'event_types_covered', 'social_links'].includes(key)) {
+          const val = updates[key];
+          filtered[key] = typeof val === 'string' ? JSON.parse(val) : val;
+        } else {
+          filtered[key] = updates[key];
+        }
       }
     }
 
@@ -84,8 +116,13 @@ const VendorService = {
       updatedVendor = await VendorModel.update(vendor.id, filtered);
     }
     
+    // Calculate and update profile completion percentage
+    const finalVendorRes = await pool.query('SELECT * FROM vendors WHERE id = $1', [vendor.id]);
+    const percentage = this.calculateCompletionPercentage(finalVendorRes.rows[0]);
+    await pool.query('UPDATE vendors SET profile_completed_percentage = $1 WHERE id = $2', [percentage, vendor.id]);
+
     logger.info(`Vendor profile updated: ${vendor.id}`);
-    return { ...updatedVendor, phone: updates.phone || vendor.phone };
+    return { ...updatedVendor, profile_completed_percentage: percentage, phone: updates.phone || vendor.phone };
   },
 
   /**
@@ -151,7 +188,7 @@ const VendorService = {
   /**
    * Upload vendor verification document.
    */
-  async uploadDocument(vendorId, file, documentType) {
+  async uploadDocument(vendorId, file, documentType, profileField) {
     const uploaded = await cloudinary.uploader.upload(file.path, {
       folder: `ram-pulse/vendors/${vendorId}/documents`,
       resource_type: 'auto',
@@ -164,7 +201,42 @@ const VendorService = {
       [vendorId, documentType, uploaded.secure_url]
     );
 
+    if (profileField) {
+      const allowed = ['aadhaar_url', 'pan_card_url', 'business_proof_url', 'itr_url'];
+      if (allowed.includes(profileField)) {
+        await pool.query(
+          `UPDATE vendors SET ${profileField} = $1 WHERE id = $2`,
+          [uploaded.secure_url, vendorId]
+        );
+      }
+    }
+
     logger.info(`Document uploaded for vendor ${vendorId}: ${documentType}`);
+    return { ...result.rows[0], url: uploaded.secure_url };
+  },
+
+  async getReviews(vendorId) {
+    const result = await pool.query(
+      `SELECT r.*, u.name AS customer_name
+       FROM reviews r
+       JOIN users u ON r.customer_id = u.id
+       WHERE r.vendor_id = $1
+       ORDER BY r.created_at DESC`,
+      [vendorId]
+    );
+    return result.rows;
+  },
+
+  async replyToReview(vendorId, reviewId, reply) {
+    const result = await pool.query(
+      `UPDATE reviews SET vendor_reply = $1
+       WHERE id = $2 AND vendor_id = $3
+       RETURNING *`,
+      [reply, reviewId, vendorId]
+    );
+    if (result.rows.length === 0) {
+      throw Object.assign(new Error('Review not found.'), { statusCode: 404 });
+    }
     return result.rows[0];
   },
 
@@ -270,18 +342,38 @@ const VendorService = {
       // 2. Upload all files in parallel
       logger.debug(`Processing file uploads for vendor ${vendorId}`);
       const [aadhaarUrl, panUrl, businessProofUrl, businessPhotoUrl, selfieUrl, itrUrl] = await Promise.all([
-        uploadFile(files.aadhaar?.[0], 'kyc'),
-        uploadFile(files.pan?.[0], 'kyc'),
-        uploadFile(files.businessProof?.[0], 'documents'),
-        uploadFile(files.businessPhoto?.[0], 'photos'),
-        uploadFile(files.selfie?.[0], 'photos'),
-        uploadFile(files.itr?.[0], 'kyc'),
+        uploadFile(files?.aadhaar?.[0], 'kyc'),
+        uploadFile(files?.pan?.[0], 'kyc'),
+        uploadFile(files?.businessProof?.[0], 'documents'),
+        uploadFile(files?.businessPhoto?.[0], 'photos'),
+        uploadFile(files?.selfie?.[0], 'photos'),
+        uploadFile(files?.itr?.[0], 'kyc'),
       ]);
+
+      const onboarding_completed = body.onboarding_completed === undefined ? true : (body.onboarding_completed === 'true' || body.onboarding_completed === true);
+
+      if (onboarding_completed) {
+        const missing = [];
+        if (!body.business_name && !vendor.business_name) missing.push('business name');
+        if (!body.category && !vendor.category) missing.push('category');
+        if (!body.business_type && !vendor.business_type) missing.push('business type');
+        const phone = body.phone || vendor.phone;
+        if (!phone || !/^\d{10}$/.test(String(phone))) missing.push('phone');
+        if (!(body.city || vendor.city)) missing.push('location');
+        if (missing.length) {
+          throw Object.assign(
+            new Error(`Please provide ${missing.join(', ')} before completing onboarding.`),
+            { statusCode: 400 }
+          );
+        }
+      }
 
       // 3. Update Vendor profile with text fields and file URLs
       logger.debug(`Updating database record for vendor ${vendorId}`);
       const updatedVendor = await VendorModel.completeOnboarding(vendorId, {
         business_name: body.business_name || vendor.business_name,
+        category: body.category || vendor.category,
+        business_type: body.business_type || vendor.business_type,
         city: body.city || vendor.city,
         experience: (body.experience !== undefined && body.experience !== '') ? parseInt(body.experience) : vendor.experience,
         description: body.description || vendor.description,
@@ -294,6 +386,7 @@ const VendorService = {
         pan_number: body.pan_number || vendor.pan_number,
         service_radius: body.service_radius ? parseInt(body.service_radius) : vendor.service_radius,
         itr_url: itrUrl || vendor.itr_url,
+        onboarding_completed,
       });
 
       if (!updatedVendor) {
@@ -301,9 +394,22 @@ const VendorService = {
         throw new Error('Failed to update vendor record in database.');
       }
 
+      // Sync onboarding_completed inside users table
+      await pool.query(
+        `UPDATE users SET onboarding_completed = $1 WHERE id = $2`,
+        [onboarding_completed, vendor.user_id]
+      );
+
+      // Calculate and update profile completion percentage
+      const finalVendorRes = await pool.query('SELECT * FROM vendors WHERE id = $1', [vendorId]);
+      const percentage = this.calculateCompletionPercentage(finalVendorRes.rows[0]);
+      await pool.query('UPDATE vendors SET profile_completed_percentage = $1 WHERE id = $2', [percentage, vendorId]);
+
       logger.info(`Onboarding completed successfully for vendor: ${vendorId}`);
       return { 
         ...updatedVendor, 
+        profile_completed_percentage: percentage,
+        onboarding_completed,
         name: body.name || vendor.name, 
         phone: body.phone || vendor.phone 
       };

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   IconList,
@@ -26,6 +27,8 @@ import {
   IconCalendarEvent
 } from '@tabler/icons-react';
 import { useVendor } from '../VendorContext';
+import api from '../../utils/api';
+import { mapBookingFromApi, mapManualBookingToApi } from '../utils/bookingMapper';
 
 // Helper to parse date strings without timezone shifts
 const parseDateString = (dateStr) => {
@@ -35,7 +38,7 @@ const parseDateString = (dateStr) => {
 };
 
 export default function BookingsManagement() {
-  const { bookings, updateBookingStatus, setBookings } = useVendor();
+  const { bookings, updateBookingStatus, refreshBookings, loadingBookings } = useVendor();
 
   // State Management
   const [view, setView] = useState('list'); // 'list' | 'calendar' | 'kanban'
@@ -70,7 +73,7 @@ export default function BookingsManagement() {
   const [newBookingErrors, setNewBookingErrors] = useState({});
 
   // Calendar State
-  const [currentDate, setCurrentDate] = useState(new Date(2026, 4, 1)); // May 2026 (matches mock bookings month)
+  const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedCalendarBooking, setSelectedCalendarBooking] = useState(null);
 
   // Toast State
@@ -92,8 +95,10 @@ export default function BookingsManagement() {
     }
   };
 
+  const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
+
   // Handle Manual Booking Submit
-  const handleCreateBooking = (e) => {
+  const handleCreateBooking = async (e) => {
     e.preventDefault();
     const errors = {};
     if (!newBookingData.customerName.trim()) errors.customerName = 'Customer Name is required';
@@ -108,46 +113,41 @@ export default function BookingsManagement() {
       return;
     }
 
-    const formattedBudget = newBookingData.budget.startsWith('₹') 
-      ? newBookingData.budget 
-      : `₹${Number(newBookingData.budget).toLocaleString('en-IN')}`;
-
-    const newBookingObj = {
-      id: `b-${Math.floor(100 + Math.random() * 900)}`,
-      customerName: newBookingData.customerName,
-      eventType: newBookingData.eventType,
-      date: newBookingData.date,
-      location: newBookingData.location,
-      guestCount: parseInt(newBookingData.guestCount, 10),
-      budget: formattedBudget,
-      message: newBookingData.message,
-      status: newBookingData.status,
-      createdAt: new Date().toISOString().split('T')[0]
-    };
-
-    setBookings(prev => [newBookingObj, ...prev]);
-    setIsNewBookingOpen(false);
-    // Reset Data
-    setNewBookingData({
-      customerName: '',
-      eventType: 'Wedding',
-      date: '',
-      location: '',
-      guestCount: '',
-      budget: '',
-      message: '',
-      status: 'confirmed'
-    });
-    setNewBookingErrors({});
-    showToast('Offline booking request logged successfully!', 'success');
+    setIsSubmittingBooking(true);
+    try {
+      const { data } = await api.post('/bookings/manual', mapManualBookingToApi(newBookingData));
+      const mapped = mapBookingFromApi(data.booking);
+      await refreshBookings();
+      setIsNewBookingOpen(false);
+      setNewBookingData({
+        customerName: '',
+        eventType: 'Wedding',
+        date: '',
+        location: '',
+        guestCount: '',
+        budget: '',
+        message: '',
+        status: 'confirmed',
+      });
+      setNewBookingErrors({});
+      showToast(`Offline booking for ${mapped.customerName} saved!`, 'success');
+    } catch (err) {
+      showToast(err.response?.data?.error || 'Failed to save booking.', 'error');
+    } finally {
+      setIsSubmittingBooking(false);
+    }
   };
 
   // Handle status update
-  const handleStatusUpdate = (id, newStatus) => {
-    updateBookingStatus(id, newStatus);
-    showToast(`Booking marked as ${newStatus}`, 'success');
-    if (selectedCalendarBooking && selectedCalendarBooking.id === id) {
-      setSelectedCalendarBooking(prev => ({ ...prev, status: newStatus }));
+  const handleStatusUpdate = async (id, newStatus) => {
+    const ok = await updateBookingStatus(id, newStatus);
+    if (ok) {
+      showToast(`Booking marked as ${newStatus}`, 'success');
+      if (selectedCalendarBooking && selectedCalendarBooking.id === id) {
+        setSelectedCalendarBooking((prev) => ({ ...prev, status: newStatus }));
+      }
+    } else {
+      showToast('Failed to update booking status.', 'error');
     }
   };
 
@@ -1056,359 +1056,316 @@ export default function BookingsManagement() {
       </AnimatePresence>
 
       {/* SECTION 5 - Slide-out Advanced Filter Drawer */}
-      <AnimatePresence>
-        {isFilterDrawerOpen && (
-          <>
-            {/* Overlay */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
+      <SideDrawer
+        isOpen={isFilterDrawerOpen}
+        onClose={() => setIsFilterDrawerOpen(false)}
+        title="Advanced Filters"
+        footer={
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setAdvancedFilters({ eventTypes: [], minGuests: '', maxGuests: '', minBudget: '', maxBudget: '' });
+                setIsFilterDrawerOpen(false);
+                showToast('Advanced filters cleared', 'success');
+              }}
+              className="flex-1 py-3 bg-[#FAF9F6] hover:bg-gray-100 text-gray-500 font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+            >
+              Clear All
+            </button>
+            <button
+              type="button"
               onClick={() => setIsFilterDrawerOpen(false)}
-              className="fixed inset-0 bg-black z-[120]"
-            />
-
-            {/* Drawer Container */}
-            <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed top-0 right-0 h-full w-96 bg-white shadow-2xl z-[130] p-6 flex flex-col justify-between"
+              className="flex-1 py-3 bg-[#D85A30] hover:bg-[#c24f28] text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[#D85A30]/20 transition-all"
             >
+              Apply Filters
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-6">
+          <div className="space-y-2.5">
+            <span className="text-xs font-bold text-brand-brown block uppercase tracking-wider">
+              Event Type
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {allEventTypes.map(type => {
+                const isSelected = advancedFilters.eventTypes.includes(type);
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => {
+                      setAdvancedFilters(prev => ({
+                        ...prev,
+                        eventTypes: isSelected
+                          ? prev.eventTypes.filter(t => t !== type)
+                          : [...prev.eventTypes, type]
+                      }));
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                      isSelected
+                        ? 'bg-[#D85A30] text-white border-transparent'
+                        : 'bg-[#FAF9F6] border-gray-200 text-gray-500 hover:border-gray-300'
+                    }`}
+                  >
+                    {type}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <span className="text-xs font-bold text-brand-brown block uppercase tracking-wider">
+              Guests Range
+            </span>
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <div className="flex justify-between items-center pb-4 border-b border-gray-50">
-                  <h3 className="text-base font-bold text-brand-brown">Advanced Filters</h3>
-                  <button 
-                    onClick={() => setIsFilterDrawerOpen(false)}
-                    className="p-1.5 hover:bg-gray-50 rounded-lg text-gray-400 hover:text-brand-brown"
-                  >
-                    <IconX size={18} />
-                  </button>
-                </div>
-
-                {/* Filter Sections */}
-                <div className="space-y-6 py-6 overflow-y-auto max-h-[calc(100vh-200px)] no-scrollbar">
-                  
-                  {/* Event Type Filter */}
-                  <div className="space-y-2.5">
-                    <span className="text-xs font-bold text-brand-brown block uppercase tracking-wider">
-                      Event Type
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      {allEventTypes.map(type => {
-                        const isSelected = advancedFilters.eventTypes.includes(type);
-                        return (
-                          <button
-                            key={type}
-                            onClick={() => {
-                              setAdvancedFilters(prev => ({
-                                ...prev,
-                                eventTypes: isSelected 
-                                  ? prev.eventTypes.filter(t => t !== type)
-                                  : [...prev.eventTypes, type]
-                              }));
-                            }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                              isSelected 
-                                ? 'bg-[#D85A30] text-white border-transparent' 
-                                : 'bg-[#FAF9F6] border-gray-200 text-gray-500 hover:border-gray-300'
-                            }`}
-                          >
-                            {type}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Guest Count Range */}
-                  <div className="space-y-2.5">
-                    <span className="text-xs font-bold text-brand-brown block uppercase tracking-wider">
-                      Guests Range
-                    </span>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[10px] text-gray-400 font-bold block mb-1">Min Guests</label>
-                        <input
-                          type="number"
-                          value={advancedFilters.minGuests}
-                          onChange={(e) => setAdvancedFilters(prev => ({ ...prev, minGuests: e.target.value }))}
-                          placeholder="e.g. 50"
-                          className="w-full bg-[#FAF9F6] border border-gray-200 rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30]"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-gray-400 font-bold block mb-1">Max Guests</label>
-                        <input
-                          type="number"
-                          value={advancedFilters.maxGuests}
-                          onChange={(e) => setAdvancedFilters(prev => ({ ...prev, maxGuests: e.target.value }))}
-                          placeholder="e.g. 1000"
-                          className="w-full bg-[#FAF9F6] border border-gray-200 rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Budget Range */}
-                  <div className="space-y-2.5">
-                    <span className="text-xs font-bold text-brand-brown block uppercase tracking-wider">
-                      Budget Range (₹)
-                    </span>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[10px] text-gray-400 font-bold block mb-1">Min Budget</label>
-                        <input
-                          type="number"
-                          value={advancedFilters.minBudget}
-                          onChange={(e) => setAdvancedFilters(prev => ({ ...prev, minBudget: e.target.value }))}
-                          placeholder="e.g. 50000"
-                          className="w-full bg-[#FAF9F6] border border-gray-200 rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30]"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-gray-400 font-bold block mb-1">Max Budget</label>
-                        <input
-                          type="number"
-                          value={advancedFilters.maxBudget}
-                          onChange={(e) => setAdvancedFilters(prev => ({ ...prev, maxBudget: e.target.value }))}
-                          placeholder="e.g. 1000000"
-                          className="w-full bg-[#FAF9F6] border border-gray-200 rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                </div>
+                <label className="text-[10px] text-gray-400 font-bold block mb-1">Min Guests</label>
+                <input
+                  type="number"
+                  value={advancedFilters.minGuests}
+                  onChange={(e) => setAdvancedFilters(prev => ({ ...prev, minGuests: e.target.value }))}
+                  placeholder="e.g. 50"
+                  className="w-full bg-[#FAF9F6] border border-gray-200 rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30]"
+                />
               </div>
-
-              {/* Action Buttons */}
-              <div className="border-t border-gray-100 pt-4 flex gap-3">
-                <button
-                  onClick={() => {
-                    setAdvancedFilters({ eventTypes: [], minGuests: '', maxGuests: '', minBudget: '', maxBudget: '' });
-                    setIsFilterDrawerOpen(false);
-                    showToast('Advanced filters cleared', 'success');
-                  }}
-                  className="flex-1 py-3 bg-[#FAF9F6] hover:bg-gray-100 text-gray-500 font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
-                >
-                  Clear All
-                </button>
-                <button
-                  onClick={() => setIsFilterDrawerOpen(false)}
-                  className="flex-1 py-3 bg-[#D85A30] hover:bg-[#c24f28] text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[#D85A30]/20 transition-all"
-                >
-                  Apply Filters
-                </button>
+              <div>
+                <label className="text-[10px] text-gray-400 font-bold block mb-1">Max Guests</label>
+                <input
+                  type="number"
+                  value={advancedFilters.maxGuests}
+                  onChange={(e) => setAdvancedFilters(prev => ({ ...prev, maxGuests: e.target.value }))}
+                  placeholder="e.g. 1000"
+                  className="w-full bg-[#FAF9F6] border border-gray-200 rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30]"
+                />
               </div>
+            </div>
+          </div>
 
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+          <div className="space-y-2.5">
+            <span className="text-xs font-bold text-brand-brown block uppercase tracking-wider">
+              Budget Range (₹)
+            </span>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] text-gray-400 font-bold block mb-1">Min Budget</label>
+                <input
+                  type="number"
+                  value={advancedFilters.minBudget}
+                  onChange={(e) => setAdvancedFilters(prev => ({ ...prev, minBudget: e.target.value }))}
+                  placeholder="e.g. 50000"
+                  className="w-full bg-[#FAF9F6] border border-gray-200 rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30]"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-gray-400 font-bold block mb-1">Max Budget</label>
+                <input
+                  type="number"
+                  value={advancedFilters.maxBudget}
+                  onChange={(e) => setAdvancedFilters(prev => ({ ...prev, maxBudget: e.target.value }))}
+                  placeholder="e.g. 1000000"
+                  className="w-full bg-[#FAF9F6] border border-gray-200 rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30]"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </SideDrawer>
 
-      {/* New Booking Request Drawer/Modal */}
-      <AnimatePresence>
-        {isNewBookingOpen && (
-          <>
-            {/* Overlay */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
+      {/* New Booking Request Drawer */}
+      <SideDrawer
+        isOpen={isNewBookingOpen}
+        onClose={() => setIsNewBookingOpen(false)}
+        title="New booking request"
+        footer={
+          <div className="flex gap-3">
+            <button
+              type="button"
               onClick={() => setIsNewBookingOpen(false)}
-              className="fixed inset-0 bg-black z-[120]"
-            />
-
-            {/* Drawer Container */}
-            <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed top-0 right-0 h-full w-96 bg-white shadow-2xl z-[130] p-6 flex flex-col justify-between"
+              className="flex-1 py-3 bg-[#FAF9F6] hover:bg-gray-100 text-gray-500 font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
             >
-              <div className="flex-1 flex flex-col">
-                <div className="flex justify-between items-center pb-4 border-b border-gray-50">
-                  <h3 className="text-base font-bold text-brand-brown">New booking request</h3>
-                  <button 
-                    onClick={() => setIsNewBookingOpen(false)}
-                    className="p-1.5 hover:bg-gray-50 rounded-lg text-gray-400 hover:text-brand-brown"
-                  >
-                    <IconX size={18} />
-                  </button>
-                </div>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="new-booking-form"
+              className="flex-1 py-3 bg-[#D85A30] hover:bg-[#c24f28] text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[#D85A30]/20 transition-all"
+            >
+              Create Booking
+            </button>
+          </div>
+        }
+      >
+        <form id="new-booking-form" onSubmit={handleCreateBooking} className="space-y-4">
+          <FormField label="Customer Name *" error={newBookingErrors.customerName}>
+            <input
+              type="text"
+              value={newBookingData.customerName}
+              onChange={(e) => setNewBookingData(prev => ({ ...prev, customerName: e.target.value }))}
+              placeholder="e.g. Ramesh Kumar"
+              className={inputClass(!!newBookingErrors.customerName)}
+            />
+          </FormField>
 
-                {/* Form Container */}
-                <form onSubmit={handleCreateBooking} className="space-y-4 py-4 overflow-y-auto flex-1 no-scrollbar">
-                  
-                  {/* Customer Name */}
-                  <div>
-                    <label className="text-[10px] text-gray-400 font-bold block mb-1 uppercase tracking-wider">
-                      Customer Name *
-                    </label>
-                    <input
-                      type="text"
-                      value={newBookingData.customerName}
-                      onChange={(e) => setNewBookingData(prev => ({ ...prev, customerName: e.target.value }))}
-                      placeholder="e.g. Ramesh Kumar"
-                      className={`w-full bg-[#FAF9F6] border rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30] ${
-                        newBookingErrors.customerName ? 'border-red-400' : 'border-gray-200'
-                      }`}
-                    />
-                    {newBookingErrors.customerName && (
-                      <span className="text-[9px] text-red-500 font-bold mt-1 block">{newBookingErrors.customerName}</span>
-                    )}
-                  </div>
+          <FormField label="Event Type *">
+            <select
+              value={newBookingData.eventType}
+              onChange={(e) => setNewBookingData(prev => ({ ...prev, eventType: e.target.value }))}
+              className={inputClass(false)}
+            >
+              <option value="Wedding">Wedding</option>
+              <option value="Corporate Event">Corporate Event</option>
+              <option value="Birthday Party">Birthday Party</option>
+              <option value="Religious Ceremony">Religious Ceremony</option>
+              <option value="Custom">Custom</option>
+            </select>
+          </FormField>
 
-                  {/* Event Type */}
-                  <div>
-                    <label className="text-[10px] text-gray-400 font-bold block mb-1 uppercase tracking-wider">
-                      Event Type *
-                    </label>
-                    <select
-                      value={newBookingData.eventType}
-                      onChange={(e) => setNewBookingData(prev => ({ ...prev, eventType: e.target.value }))}
-                      className="w-full bg-[#FAF9F6] border border-gray-200 rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] focus:outline-none focus:border-[#D85A30]"
-                    >
-                      <option value="Wedding">Wedding</option>
-                      <option value="Corporate Event">Corporate Event</option>
-                      <option value="Birthday Party">Birthday Party</option>
-                      <option value="Religious Ceremony">Religious Ceremony</option>
-                      <option value="Custom">Custom</option>
-                    </select>
-                  </div>
+          <FormField label="Event Date *" error={newBookingErrors.date}>
+            <input
+              type="date"
+              value={newBookingData.date}
+              onChange={(e) => setNewBookingData(prev => ({ ...prev, date: e.target.value }))}
+              className={inputClass(!!newBookingErrors.date)}
+            />
+          </FormField>
 
-                  {/* Event Date */}
-                  <div>
-                    <label className="text-[10px] text-gray-400 font-bold block mb-1 uppercase tracking-wider">
-                      Event Date *
-                    </label>
-                    <input
-                      type="date"
-                      value={newBookingData.date}
-                      onChange={(e) => setNewBookingData(prev => ({ ...prev, date: e.target.value }))}
-                      className={`w-full bg-[#FAF9F6] border rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] focus:outline-none focus:border-[#D85A30] ${
-                        newBookingErrors.date ? 'border-red-400' : 'border-gray-200'
-                      }`}
-                    />
-                    {newBookingErrors.date && (
-                      <span className="text-[9px] text-red-500 font-bold mt-1 block">{newBookingErrors.date}</span>
-                    )}
-                  </div>
+          <FormField label="Location *" error={newBookingErrors.location}>
+            <input
+              type="text"
+              value={newBookingData.location}
+              onChange={(e) => setNewBookingData(prev => ({ ...prev, location: e.target.value }))}
+              placeholder="e.g. Hinjewadi, Pune"
+              className={inputClass(!!newBookingErrors.location)}
+            />
+          </FormField>
 
-                  {/* Location */}
-                  <div>
-                    <label className="text-[10px] text-gray-400 font-bold block mb-1 uppercase tracking-wider">
-                      Location *
-                    </label>
-                    <input
-                      type="text"
-                      value={newBookingData.location}
-                      onChange={(e) => setNewBookingData(prev => ({ ...prev, location: e.target.value }))}
-                      placeholder="e.g. Hinjewadi, Pune"
-                      className={`w-full bg-[#FAF9F6] border rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30] ${
-                        newBookingErrors.location ? 'border-red-400' : 'border-gray-200'
-                      }`}
-                    />
-                    {newBookingErrors.location && (
-                      <span className="text-[9px] text-red-500 font-bold mt-1 block">{newBookingErrors.location}</span>
-                    )}
-                  </div>
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="Guest Count *" error={newBookingErrors.guestCount}>
+              <input
+                type="number"
+                value={newBookingData.guestCount}
+                onChange={(e) => setNewBookingData(prev => ({ ...prev, guestCount: e.target.value }))}
+                placeholder="150"
+                className={inputClass(!!newBookingErrors.guestCount)}
+              />
+            </FormField>
 
-                  {/* Guest Count */}
-                  <div>
-                    <label className="text-[10px] text-gray-400 font-bold block mb-1 uppercase tracking-wider">
-                      Guest Count *
-                    </label>
-                    <input
-                      type="number"
-                      value={newBookingData.guestCount}
-                      onChange={(e) => setNewBookingData(prev => ({ ...prev, guestCount: e.target.value }))}
-                      placeholder="e.g. 150"
-                      className={`w-full bg-[#FAF9F6] border rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30] ${
-                        newBookingErrors.guestCount ? 'border-red-400' : 'border-gray-200'
-                      }`}
-                    />
-                    {newBookingErrors.guestCount && (
-                      <span className="text-[9px] text-red-500 font-bold mt-1 block">{newBookingErrors.guestCount}</span>
-                    )}
-                  </div>
+            <FormField label="Budget (₹) *" error={newBookingErrors.budget}>
+              <input
+                type="number"
+                value={newBookingData.budget}
+                onChange={(e) => setNewBookingData(prev => ({ ...prev, budget: e.target.value }))}
+                placeholder="150000"
+                className={inputClass(!!newBookingErrors.budget)}
+              />
+            </FormField>
+          </div>
 
-                  {/* Budget */}
-                  <div>
-                    <label className="text-[10px] text-gray-400 font-bold block mb-1 uppercase tracking-wider">
-                      Budget (₹) *
-                    </label>
-                    <input
-                      type="number"
-                      value={newBookingData.budget}
-                      onChange={(e) => setNewBookingData(prev => ({ ...prev, budget: e.target.value }))}
-                      placeholder="e.g. 150000"
-                      className={`w-full bg-[#FAF9F6] border rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30] ${
-                        newBookingErrors.budget ? 'border-red-400' : 'border-gray-200'
-                      }`}
-                    />
-                    {newBookingErrors.budget && (
-                      <span className="text-[9px] text-red-500 font-bold mt-1 block">{newBookingErrors.budget}</span>
-                    )}
-                  </div>
+          <FormField label="Message / Notes">
+            <textarea
+              rows={3}
+              value={newBookingData.message}
+              onChange={(e) => setNewBookingData(prev => ({ ...prev, message: e.target.value }))}
+              placeholder="Offline agreement notes..."
+              className={`${inputClass(false)} resize-none`}
+            />
+          </FormField>
 
-                  {/* Message */}
-                  <div>
-                    <label className="text-[10px] text-gray-400 font-bold block mb-1 uppercase tracking-wider">
-                      Message / Notes
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={newBookingData.message}
-                      onChange={(e) => setNewBookingData(prev => ({ ...prev, message: e.target.value }))}
-                      placeholder="Offline agreement notes..."
-                      className="w-full bg-[#FAF9F6] border border-gray-200 rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30]"
-                    />
-                  </div>
-
-                  {/* Status Selection */}
-                  <div>
-                    <label className="text-[10px] text-gray-400 font-bold block mb-1 uppercase tracking-wider">
-                      Initial Status
-                    </label>
-                    <select
-                      value={newBookingData.status}
-                      onChange={(e) => setNewBookingData(prev => ({ ...prev, status: e.target.value }))}
-                      className="w-full bg-[#FAF9F6] border border-gray-200 rounded-xl py-2 px-3 text-xs font-semibold text-[#632713] focus:outline-none focus:border-[#D85A30]"
-                    >
-                      <option value="pending">Pending Request</option>
-                      <option value="confirmed">Confirmed</option>
-                    </select>
-                  </div>
-
-                </form>
-              </div>
-
-              {/* Form Footer Action */}
-              <div className="border-t border-gray-100 pt-4 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsNewBookingOpen(false)}
-                  className="flex-1 py-3 bg-[#FAF9F6] hover:bg-gray-100 text-gray-500 font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleCreateBooking}
-                  className="flex-1 py-3 bg-[#D85A30] hover:bg-[#c24f28] text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[#D85A30]/20 transition-all"
-                >
-                  Create Booking
-                </button>
-              </div>
-
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+          <FormField label="Initial Status">
+            <select
+              value={newBookingData.status}
+              onChange={(e) => setNewBookingData(prev => ({ ...prev, status: e.target.value }))}
+              className={inputClass(false)}
+            >
+              <option value="pending">Pending Request</option>
+              <option value="confirmed">Confirmed</option>
+            </select>
+          </FormField>
+        </form>
+      </SideDrawer>
 
     </div>
+  );
+}
+
+const inputClass = (hasError) =>
+  `w-full bg-[#FAF9F6] border rounded-xl py-2.5 px-3 text-sm font-medium text-[#632713] placeholder:text-gray-300 focus:outline-none focus:border-[#D85A30] focus:ring-2 focus:ring-[#D85A30]/10 ${
+    hasError ? 'border-red-400 bg-red-50/30' : 'border-gray-200'
+  }`;
+
+function FormField({ label, error, children }) {
+  return (
+    <div>
+      <label className="text-[11px] text-gray-500 font-bold block mb-1.5 uppercase tracking-wider">
+        {label}
+      </label>
+      {children}
+      {error ? <span className="text-[10px] text-red-500 font-semibold mt-1 block">{error}</span> : null}
+    </div>
+  );
+}
+
+function SideDrawer({ isOpen, onClose, title, children, footer }) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  return createPortal(
+    <AnimatePresence>
+      <motion.div
+        key="drawer-overlay"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="fixed inset-0 bg-black/50 backdrop-blur-[2px] z-[500]"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <motion.aside
+        key="drawer-panel"
+        initial={{ x: '100%' }}
+        animate={{ x: 0 }}
+        exit={{ x: '100%' }}
+        transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+        className="fixed inset-y-0 right-0 z-[510] w-full max-w-md bg-white shadow-2xl flex flex-col border-l border-gray-100"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-white">
+          <h3 className="text-base font-bold text-[#632713]">{title}</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 hover:bg-gray-50 rounded-lg text-gray-400 hover:text-[#632713] transition-colors"
+            aria-label="Close"
+          >
+            <IconX size={18} />
+          </button>
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-5">
+          {children}
+        </div>
+
+        {footer ? (
+          <div className="shrink-0 px-5 py-4 border-t border-gray-100 bg-white">
+            {footer}
+          </div>
+        ) : null}
+      </motion.aside>
+    </AnimatePresence>,
+    document.body
   );
 }

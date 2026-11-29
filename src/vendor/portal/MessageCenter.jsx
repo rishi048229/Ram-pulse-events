@@ -7,6 +7,7 @@ import {
   ChevronRight, CalendarDays, DollarSign, Users, Award, FileSpreadsheet, Layers, Archive, CheckCircle
 } from 'lucide-react';
 import { useVendor } from '../VendorContext';
+import api from '../../utils/api';
 
 // --- CUSTOM DETERMINISTIC AVATAR SYSTEM ---
 const getAvatarStyles = (name) => {
@@ -133,8 +134,8 @@ const MOCK_ONLINE_STATUS = {
 };
 
 export default function MessageCenter() {
-  const { messages, setMessages, bookings, updateBookingStatus } = useVendor();
-  const [selectedChatId, setSelectedChatId] = useState(messages[0]?.id || 'm-001');
+  const { messages, setMessages, bookings, updateBookingStatus, vendor, loadMessageThread } = useVendor();
+  const [selectedChatId, setSelectedChatId] = useState(messages[0]?.id || null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTab, setFilterTab] = useState('all'); // 'all' | 'unread' | 'booked' | 'archived'
   const [newMessage, setNewMessage] = useState('');
@@ -167,20 +168,74 @@ export default function MessageCenter() {
   }, [messages, selectedChatId]);
 
   // Handlers
-  const handleSelectChat = (chatId) => {
+  const handleSelectChat = async (chatId) => {
     setSelectedChatId(chatId);
-    // Mark as read immediately when selected
-    setMessages(prev => prev.map(c => c.id === chatId ? { ...c, unread: 0 } : c));
+    setMessages((prev) => prev.map((c) => (c.id === chatId ? { ...c, unread: 0 } : c)));
+    if (vendor?.id) {
+      await loadMessageThread(chatId, vendor.userId || vendor.id);
+    }
+  };
+
+  const handleSendMessage = async (text = '', attachment = null) => {
+    const chatMsg = text || newMessage;
+    if (!chatMsg.trim() && !attachment) return;
+
+    const selectedChatForSend = messages.find((m) => m.id === selectedChatId);
+    const receiverId = selectedChatForSend?.partnerUserId || selectedChatId;
+    if (!receiverId) return;
+
+    const linkedBooking = bookings.find(
+      (b) => b.customerName === selectedChatForSend?.customerName
+    );
+
+    const timestampIso = new Date().toISOString();
+    const formattedTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const newMsgObj = {
+      sender: 'vendor',
+      text: chatMsg,
+      time: formattedTime,
+      ...(attachment ? { attachment } : {}),
+    };
+
+    setMessages((prev) =>
+      prev.map((c) => {
+        if (c.id === selectedChatId) {
+          return {
+            ...c,
+            lastMessage: attachment ? `Sent an attachment: ${attachment.name}` : chatMsg,
+            timestamp: timestampIso,
+            messages: [...(c.messages || []), newMsgObj],
+          };
+        }
+        return c;
+      })
+    );
+
+    setNewMessage('');
+    setShowTemplatesMenu(false);
+    setShowAttachMenu(false);
+
+    try {
+      await api.post('/messages', {
+        receiver_id: receiverId,
+        message_text: chatMsg,
+        booking_id: linkedBooking?.id || null,
+      });
+    } catch (err) {
+      console.error('Failed to send message:', err);
+    }
   };
 
   const toggleArchiveChat = (chatId) => {
     if (archivedChatIds.includes(chatId)) {
-      setArchivedChatIds(prev => prev.filter(id => id !== chatId));
+      setArchivedChatIds((prev) => prev.filter((id) => id !== chatId));
     } else {
-      setArchivedChatIds(prev => [...prev, chatId]);
-      // If active chat gets archived, select another active chat
+      setArchivedChatIds((prev) => [...prev, chatId]);
       if (selectedChatId === chatId) {
-        const remaining = messages.filter(m => m.id !== chatId && !archivedChatIds.includes(m.id));
+        const remaining = messages.filter(
+          (m) => m.id !== chatId && !archivedChatIds.includes(m.id)
+        );
         if (remaining.length > 0) {
           setSelectedChatId(remaining[0].id);
         } else {
@@ -190,54 +245,34 @@ export default function MessageCenter() {
     }
   };
 
-  const handleSendMessage = (text = '', attachment = null) => {
-    const chatMsg = text || newMessage;
-    if (!chatMsg.trim() && !attachment) return;
-
-    const timestampIso = new Date().toISOString();
-    const formattedTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    const newMsgObj = {
-      sender: 'vendor',
-      text: chatMsg,
-      time: formattedTime,
-      ...(attachment ? { attachment } : {})
-    };
-
-    setMessages(prev => prev.map(c => {
-      if (c.id === selectedChatId) {
-        return {
-          ...c,
-          lastMessage: attachment ? `Sent an attachment: ${attachment.name}` : chatMsg,
-          timestamp: timestampIso,
-          messages: [...c.messages, newMsgObj]
-        };
-      }
-      return c;
-    }));
-
-    setNewMessage('');
-    setShowTemplatesMenu(false);
-    setShowAttachMenu(false);
-  };
-
   // Find active items
   const selectedChat = messages.find(m => m.id === selectedChatId) || messages[0];
   const relatedBooking = bookings.find(b => b.customerName === selectedChat?.customerName);
-  const financials = MOCK_FINANCIALS[selectedChat?.customerName] || {
-    packageName: 'Standard Custom Package',
-    totalAmount: 100000,
-    advancePaid: 0,
-    balanceDue: 100000,
-    isPaid: false
-  };
+  const financials = relatedBooking
+    ? {
+        packageName: `${relatedBooking.eventType} Package`,
+        totalAmount: relatedBooking.budgetRaw || 0,
+        advancePaid: relatedBooking.status === 'completed' ? relatedBooking.budgetRaw || 0 : 0,
+        balanceDue:
+          relatedBooking.status === 'completed'
+            ? 0
+            : relatedBooking.budgetRaw || 0,
+        isPaid: relatedBooking.status === 'completed',
+      }
+    : {
+        packageName: 'Standard Custom Package',
+        totalAmount: 0,
+        advancePaid: 0,
+        balanceDue: 0,
+        isPaid: false,
+      };
 
   // Get shared assets
   const sharedAssets = (() => {
     if (!selectedChat) return [];
     const initial = INITIAL_SHARED_ASSETS[selectedChat.customerName] || [];
     const messageAttachments = [];
-    selectedChat.messages.forEach(msg => {
+    selectedChat?.messages?.forEach(msg => {
       if (msg.attachment) {
         messageAttachments.push(msg.attachment);
       }
@@ -529,7 +564,7 @@ export default function MessageCenter() {
 
               {/* Message bubbles list */}
               <div className="flex flex-col gap-3">
-                {selectedChat.messages.map((msg, i) => {
+                {(selectedChat?.messages || []).map((msg, i) => {
                   const isVendor = msg.sender === 'vendor';
                   const customerInitials = getInitials(selectedChat.customerName);
                   const av = getAvatarStyles(selectedChat.customerName);

@@ -4,12 +4,22 @@ const BookingModel = {
   /**
    * Create a new booking.
    */
-  async create({ customer_id, vendor_id, service_id, event_type, event_date, guest_count, location, total_price }) {
+  async create({
+    customer_id, vendor_id, service_id, event_type, event_date,
+    guest_count, location, total_price, notes, booking_status,
+  }) {
     const result = await pool.query(
-      `INSERT INTO bookings (customer_id, vendor_id, service_id, event_type, event_date, guest_count, location, total_price)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO bookings (
+         customer_id, vendor_id, service_id, event_type, event_date,
+         guest_count, location, total_price, notes, booking_status
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING *`,
-      [customer_id, vendor_id, service_id, event_type, event_date, guest_count, location, total_price]
+      [
+        customer_id, vendor_id, service_id || null, event_type, event_date,
+        guest_count, location, total_price, notes || null,
+        booking_status || 'pending',
+      ]
     );
     return result.rows[0];
   },
@@ -91,9 +101,10 @@ const BookingModel = {
   /**
    * Update booking status.
    */
-  async updateStatus(id, status) {
+  async updateStatus(id, status, { setRespondedAt = false } = {}) {
+    const respondedClause = setRespondedAt ? ', responded_at = CURRENT_TIMESTAMP' : '';
     const result = await pool.query(
-      `UPDATE bookings SET booking_status = $1 WHERE id = $2 RETURNING *`,
+      `UPDATE bookings SET booking_status = $1${respondedClause} WHERE id = $2 RETURNING *`,
       [status, id]
     );
     return result.rows[0];

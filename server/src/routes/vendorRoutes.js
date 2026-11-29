@@ -9,6 +9,8 @@ import {
   getMedia,
   deleteMedia,
   uploadDocument,
+  getReviews,
+  replyToReview,
   verifyVendor,
   completeOnboarding,
   getAvailability,
@@ -55,6 +57,8 @@ router.delete('/me/media/:mediaId', authenticate, authorize('vendor'), deleteMed
 
 // Document uploads
 router.post('/me/documents', authenticate, authorize('vendor'), upload.single('file'), uploadDocument);
+router.get('/me/reviews', authenticate, authorize('vendor'), getReviews);
+router.patch('/me/reviews/:reviewId/reply', authenticate, authorize('vendor'), replyToReview);
 
 // ========================
 // ADMIN ROUTES — MUST come before /:id

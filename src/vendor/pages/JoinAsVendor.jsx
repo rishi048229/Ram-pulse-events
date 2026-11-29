@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Check, ChevronRight, ChevronLeft, Building2, User, Phone, 
-  Mail, MapPin, Briefcase, Camera, Image, Video, ShieldCheck, 
-  Info, CreditCard, Upload, Minus, Plus, Search
+  Mail, MapPin, Briefcase, ImageIcon, Video, ShieldCheck, 
+  Info, Loader2, CreditCard, Minus, Plus
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useVendor } from '../VendorContext';
+import api from '../../utils/api';
 
 const CATEGORIES = [
   'Caterers', 'Decorators', 'Photographers', 'Videographers', 
@@ -16,11 +16,33 @@ const CATEGORIES = [
   'Premium Event Planners'
 ];
 
+const STATE_CITY_MAP = {
+  'Maharashtra': ['Pune', 'Mumbai', 'Nagpur', 'Nashik', 'Thane'],
+  'Delhi': ['New Delhi', 'Noida', 'Gurgaon', 'Faridabad', 'Ghaziabad'],
+  'Karnataka': ['Bangalore', 'Mysore', 'Hubli', 'Mangalore', 'Belgaum'],
+  'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Trichy', 'Salem'],
+  'Telangana': ['Hyderabad', 'Warangal', 'Nizamabad', 'Karimnagar'],
+  'Gujarat': ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Jamnagar'],
+  'Rajasthan': ['Jaipur', 'Jodhpur', 'Udaipur', 'Kota', 'Ajmer'],
+  'Uttar Pradesh': ['Lucknow', 'Kanpur', 'Agra', 'Varanasi', 'Allahabad']
+};
+
+const METRO_SUGGESTIONS = [
+  { city: 'Mumbai', state: 'Maharashtra' },
+  { city: 'Pune', state: 'Maharashtra' },
+  { city: 'Bangalore', state: 'Karnataka' },
+  { city: 'Delhi', state: 'Delhi' },
+  { city: 'Hyderabad', state: 'Telangana' },
+  { city: 'Chennai', state: 'Tamil Nadu' }
+];
+
 export default function JoinAsVendor() {
   const navigate = useNavigate();
-  const { login } = useVendor();
   const [step, setStep] = useState(1);
   const totalSteps = 5;
+
+  const [selectedState, setSelectedState] = useState('');
+  const [selectedCities, setSelectedCities] = useState([]);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -31,10 +53,134 @@ export default function JoinAsVendor() {
     portfolioDocs: [], verificationDocs: []
   });
 
-  const nextStep = () => setStep(prev => Math.min(prev + 1, totalSteps));
+  const [errors, setErrors] = useState({});
+  const [touched, setTouched] = useState({});
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpMessage, setOtpMessage] = useState('');
+
+  const validateField = (name, value) => {
+    let error = '';
+    if (name === 'fullName') {
+      if (!value) error = 'Full Name is required';
+      else if (value.trim().length < 3) error = 'Name must be at least 3 characters';
+      else if (!/^[a-zA-Z\s]+$/.test(value)) error = 'Only letters and spaces allowed';
+    }
+    if (name === 'businessName') {
+      if (!value) error = 'Business Name is required';
+      else if (value.trim().length < 2) error = 'Business Name must be at least 2 characters';
+    }
+    if (name === 'phone') {
+      if (!value) error = 'Phone is required';
+      else if (!/^\d{10}$/.test(value)) error = 'Must be exactly 10 digits';
+    }
+    if (name === 'email') {
+      if (!value) error = 'Email is required';
+      else if (!/\S+@\S+\.\S+/.test(value)) error = 'Invalid email format';
+    }
+    if (name === 'city') {
+      if (!value || value.trim().length === 0) error = 'Please select at least one city';
+    }
+    if (name === 'experience') {
+      if (value === '') error = 'Experience is required';
+      else if (parseInt(value) < 0) error = 'Experience cannot be negative';
+    }
+    if (name === 'startingPrice') {
+      if (value === '') error = 'Starting price is required';
+      else if (parseInt(value) <= 0) error = 'Starting price must be greater than 0';
+    }
+    setErrors(prev => ({ ...prev, [name]: error }));
+    return !error;
+  };
+
+  const isStepValid = (stepNum) => {
+    if (stepNum === 1) {
+      return formData.fullName.trim().length >= 3 &&
+             /^[a-zA-Z\s]+$/.test(formData.fullName) &&
+             formData.businessName.trim().length >= 2 &&
+             /^\d{10}$/.test(formData.phone) &&
+             /\S+@\S+\.\S+/.test(formData.email) &&
+             formData.city.trim().length > 0 &&
+             formData.experience !== '' && parseInt(formData.experience) >= 0;
+    }
+    if (stepNum === 2) {
+      return formData.selectedServices.length > 0;
+    }
+    if (stepNum === 3) {
+      const startingPriceValid = formData.startingPrice !== '' && parseInt(formData.startingPrice) > 0;
+      const packagesValid = formData.packages.every(pkg => pkg.name.trim().length > 0 && pkg.price !== '' && parseInt(pkg.price) > 0);
+      return startingPriceValid && packagesValid;
+    }
+    return true;
+  };
+
+  const nextStep = () => {
+    if (step === 1) {
+      const fields = ['fullName', 'businessName', 'phone', 'email', 'city', 'experience'];
+      const touches = {};
+      fields.forEach(f => {
+        touches[f] = true;
+        validateField(f, formData[f]);
+      });
+      setTouched(prev => ({ ...prev, ...touches }));
+    } else if (step === 2) {
+      setTouched(prev => ({ ...prev, services: true }));
+    } else if (step === 3) {
+      validateField('startingPrice', formData.startingPrice);
+      setTouched(prev => ({ ...prev, startingPrice: true, packages: true }));
+    }
+
+    if (isStepValid(step)) {
+      setStep(prev => Math.min(prev + 1, totalSteps));
+    }
+  };
+
   const prevStep = () => setStep(prev => Math.max(prev - 1, 1));
 
-  const updateFormData = (key, value) => setFormData(prev => ({ ...prev, [key]: value }));
+  const updateFormData = (key, value) => {
+    let cleanedValue = value;
+    if (key === 'fullName') {
+      cleanedValue = value.replace(/[^a-zA-Z\s]/g, '');
+    } else if (key === 'phone') {
+      cleanedValue = value.replace(/\D/g, '').slice(0, 10);
+    } else if (key === 'email') {
+      cleanedValue = value.replace(/\s/g, '');
+    } else if (key === 'experience' || key === 'startingPrice') {
+      cleanedValue = value.replace(/\D/g, '');
+    }
+
+    setFormData(prev => ({ ...prev, [key]: cleanedValue }));
+
+    if (touched[key]) {
+      validateField(key, cleanedValue);
+    }
+  };
+
+  const handleBlur = (key) => {
+    setTouched(prev => ({ ...prev, [key]: true }));
+    validateField(key, formData[key]);
+  };
+
+  const handleStateChange = (stateName) => {
+    setSelectedState(stateName);
+    setSelectedCities([]);
+    setFormData(prev => ({ ...prev, city: '' }));
+    setErrors(prev => ({ ...prev, city: 'Please select at least one city' }));
+  };
+
+  const handleCityToggle = (cityName) => {
+    let newCities = [];
+    if (selectedCities.includes(cityName)) {
+      newCities = selectedCities.filter(c => c !== cityName);
+    } else {
+      newCities = [...selectedCities, cityName];
+    }
+    setSelectedCities(newCities);
+    const joined = newCities.join(', ');
+    setFormData(prev => ({ ...prev, city: joined }));
+    validateField('city', joined);
+  };
 
   const toggleService = (service) => {
     const current = formData.selectedServices;
@@ -55,16 +201,61 @@ export default function JoinAsVendor() {
     }
   };
 
+  const formatApiError = (err, fallback) => {
+    if (!err) return fallback;
+    if (typeof err === 'string') return err;
+    if (typeof err.message === 'string') return err.message;
+    return fallback;
+  };
+
+  const handleSendJoinOtp = async () => {
+    if (!/\S+@\S+\.\S+/.test(formData.email) || !/^\d{10}$/.test(formData.phone) || formData.fullName.trim().length < 3) {
+      setOtpMessage('Fill your name, email and 10-digit phone in step 1 first.');
+      return;
+    }
+    setOtpBusy(true);
+    setOtpMessage('');
+    try {
+      const response = await api.post('/auth/send-otp', {
+        email: formData.email,
+        phone: formData.phone,
+        name: formData.fullName,
+        isRegister: true,
+      });
+      const data = response.data;
+      setOtpSent(true);
+      setOtpMessage(
+        data.devOtp
+          ? `Email could not send. Your code is ${data.devOtp}`
+          : 'We sent a 6-digit code to your email.'
+      );
+    } catch (err) {
+      setOtpMessage(formatApiError(err.response?.data?.error, 'Cannot reach the server.'));
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
   const handleFinish = () => {
-    // Mock finish - login and go to dashboard
-    login();
-    navigate('/portal/dashboard');
+    sessionStorage.setItem('vendorJoinDraft', JSON.stringify({
+      name: formData.fullName,
+      email: formData.email,
+      phone: formData.phone,
+      businessName: formData.businessName,
+      city: formData.city,
+      experience: formData.experience,
+      category: formData.selectedServices[0] || '',
+      services: formData.selectedServices,
+      packages: formData.packages,
+      startingPrice: formData.startingPrice,
+    }));
+    navigate('/login?tab=register&from=join');
   };
 
   const progress = (step / totalSteps) * 100;
 
   return (
-    <div className="min-h-screen bg-[#FBFAF9] pt-28 pb-20 px-6">
+    <div className="min-h-screen bg-[#FBFAF9] pt-8 pb-20 px-6">
       <div className="max-w-4xl mx-auto">
         {/* Progress Header */}
         <div className="mb-12">
@@ -100,53 +291,138 @@ export default function JoinAsVendor() {
               {step === 1 && (
                 <div className="space-y-8">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <Field label="Full Name" icon={<User size={18}/>}>
+                    <Field label="Full Name" icon={<User size={18}/>} error={errors.fullName}>
                       <input 
                         className="input-field" 
                         placeholder="e.g. Rajesh Sharma" 
                         value={formData.fullName}
                         onChange={(e) => updateFormData('fullName', e.target.value)}
+                        onBlur={() => handleBlur('fullName')}
                       />
                     </Field>
-                    <Field label="Business Name" icon={<Building2 size={18}/>}>
+                    <Field label="Business Name" icon={<Building2 size={18}/>} error={errors.businessName}>
                       <input 
                         className="input-field" 
                         placeholder="e.g. Royal Caterers" 
                         value={formData.businessName}
                         onChange={(e) => updateFormData('businessName', e.target.value)}
+                        onBlur={() => handleBlur('businessName')}
                       />
                     </Field>
-                    <Field label="Phone Number" icon={<Phone size={18}/>}>
+                    <Field label="Phone Number" icon={<Phone size={18}/>} error={errors.phone}>
                       <input 
                         className="input-field" 
                         placeholder="+91 98765 43210" 
                         value={formData.phone}
                         onChange={(e) => updateFormData('phone', e.target.value)}
+                        onBlur={() => handleBlur('phone')}
                       />
                     </Field>
-                    <Field label="Email Address" icon={<Mail size={18}/>}>
+                    <Field label="Email Address" icon={<Mail size={18}/>} error={errors.email}>
                       <input 
                         className="input-field" 
                         placeholder="rajesh@example.com" 
                         value={formData.email}
                         onChange={(e) => updateFormData('email', e.target.value)}
+                        onBlur={() => handleBlur('email')}
                       />
                     </Field>
-                    <Field label="City" icon={<MapPin size={18}/>}>
-                      <input 
-                        className="input-field" 
-                        placeholder="Pune, Maharashtra" 
-                        value={formData.city}
-                        onChange={(e) => updateFormData('city', e.target.value)}
-                      />
-                    </Field>
-                    <Field label="Years of Experience" icon={<Briefcase size={18}/>}>
+                    <div className="md:col-span-2 space-y-6 bg-[#FAF9F6] p-6 rounded-[2rem] border border-brand-cream/50 text-left">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {/* State Selector */}
+                        <div className="space-y-3 relative">
+                          <label className="text-[10px] font-black uppercase tracking-[0.2em] text-brand-brown/40 ml-2 flex items-center gap-2">
+                            <MapPin size={18} /> Operational State
+                          </label>
+                          <select 
+                            value={selectedState}
+                            onChange={(e) => handleStateChange(e.target.value)}
+                            className="w-full bg-white border-2 border-brand-cream/50 focus:border-brand-orange rounded-[1rem] px-6 py-4 text-brand-brown font-bold outline-none transition-all cursor-pointer"
+                          >
+                            <option value="">Select State</option>
+                            {Object.keys(STATE_CITY_MAP).map(st => (
+                              <option key={st} value={st}>{st}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Quick Metro Suggestions */}
+                        <div className="space-y-3">
+                          <label className="text-[10px] font-black uppercase tracking-[0.2em] text-brand-brown/40 ml-2">
+                            Quick Metro Suggestions
+                          </label>
+                          <div className="flex flex-wrap gap-2 pt-2">
+                            {METRO_SUGGESTIONS.map(s => {
+                              const isSelected = selectedCities.includes(s.city) && selectedState === s.state;
+                              return (
+                                <button
+                                  type="button"
+                                  key={s.city}
+                                  onClick={() => {
+                                    if (selectedState !== s.state) {
+                                      setSelectedState(s.state);
+                                      setSelectedCities([s.city]);
+                                      setFormData(prev => ({ ...prev, city: s.city }));
+                                    } else {
+                                      handleCityToggle(s.city);
+                                    }
+                                  }}
+                                  className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border ${
+                                    isSelected 
+                                      ? 'bg-brand-orange border-brand-orange text-white shadow-lg shadow-brand-orange/20' 
+                                      : 'bg-white border-brand-cream/50 text-brand-brown/50 hover:border-brand-orange/30 hover:text-brand-orange'
+                                  }`}
+                                >
+                                  {s.city}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Multiple City Selector Pills */}
+                      {selectedState && (
+                        <div className="space-y-3 pt-2">
+                          <label className="text-[10px] font-black uppercase tracking-[0.2em] text-brand-brown/40 ml-2">
+                            Select Operational Cities (Multiple Selection)
+                          </label>
+                          <div className="flex flex-wrap gap-3">
+                            {STATE_CITY_MAP[selectedState].map(cityName => {
+                              const isSelected = selectedCities.includes(cityName);
+                              return (
+                                <button
+                                  type="button"
+                                  key={cityName}
+                                  onClick={() => handleCityToggle(cityName)}
+                                  className={`px-5 py-3 rounded-full text-xs font-bold transition-all border-2 flex items-center gap-2 ${
+                                    isSelected 
+                                      ? 'border-brand-orange bg-brand-orange/10 text-brand-orange shadow-lg shadow-brand-orange/5 scale-105' 
+                                      : 'border-brand-cream/50 bg-white text-brand-brown/70 hover:border-brand-orange/30'
+                                  }`}
+                                >
+                                  {cityName}
+                                  {isSelected && <Check size={12} />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      {errors.city && (
+                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-red-500 ml-2 pt-2">
+                          {errors.city}
+                        </p>
+                      )}
+                    </div>
+                    <Field label="Years of Experience" icon={<Briefcase size={18}/>} error={errors.experience}>
                       <input 
                         type="number" 
                         className="input-field" 
                         placeholder="e.g. 5" 
                         value={formData.experience}
                         onChange={(e) => updateFormData('experience', e.target.value)}
+                        onBlur={() => handleBlur('experience')}
                       />
                     </Field>
                   </div>
@@ -158,7 +434,12 @@ export default function JoinAsVendor() {
                 <div className="space-y-6">
                   <div className="flex justify-between items-center mb-4">
                     <h3 className="font-black text-brand-brown text-lg">Select Your Services</h3>
-                    <span className="text-xs font-bold text-brand-orange bg-brand-orange/10 px-3 py-1 rounded-full">{formData.selectedServices.length} Selected</span>
+                    <div className="flex flex-col items-end">
+                      <span className="text-xs font-bold text-brand-orange bg-brand-orange/10 px-3 py-1 rounded-full">{formData.selectedServices.length} Selected</span>
+                      {touched.services && formData.selectedServices.length === 0 && (
+                        <span className="text-[10px] font-black uppercase text-red-500 mt-1">Please select at least one service</span>
+                      )}
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                     {CATEGORIES.map(service => (
@@ -187,13 +468,14 @@ export default function JoinAsVendor() {
               {step === 3 && (
                 <div className="space-y-10">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-10 pb-10 border-b border-brand-cream/30">
-                     <Field label="Starting Price (₹)" icon={<CreditCard size={18}/>}>
+                     <Field label="Starting Price (₹)" icon={<CreditCard size={18}/>} error={errors.startingPrice}>
                         <input 
                           type="number" 
                           className="input-field" 
                           placeholder="e.g. 500" 
                           value={formData.startingPrice}
                           onChange={(e) => updateFormData('startingPrice', e.target.value)}
+                          onBlur={() => handleBlur('startingPrice')}
                         />
                      </Field>
                      <div>
@@ -233,7 +515,9 @@ export default function JoinAsVendor() {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                            <input 
                              placeholder="Package Name (e.g. Gold Wedding)" 
-                             className="bg-white border-2 border-brand-cream/50 rounded-xl px-4 py-3 text-sm font-bold focus:border-brand-orange outline-none transition-all"
+                             className={`bg-white border-2 rounded-xl px-4 py-3 text-sm font-bold focus:border-brand-orange outline-none transition-all ${
+                               touched.packages && !pkg.name.trim() ? 'border-red-500/50 bg-red-50/5' : 'border-brand-cream/50'
+                             }`}
                              value={pkg.name}
                              onChange={(e) => {
                                const newPkgs = [...formData.packages];
@@ -244,11 +528,13 @@ export default function JoinAsVendor() {
                            <input 
                              placeholder="Price (₹)" 
                              type="number"
-                             className="bg-white border-2 border-brand-cream/50 rounded-xl px-4 py-3 text-sm font-bold focus:border-brand-orange outline-none transition-all"
+                             className={`bg-white border-2 rounded-xl px-4 py-3 text-sm font-bold focus:border-brand-orange outline-none transition-all ${
+                               touched.packages && (!pkg.price || parseInt(pkg.price) <= 0) ? 'border-red-500/50 bg-red-50/5' : 'border-brand-cream/50'
+                             }`}
                              value={pkg.price}
                              onChange={(e) => {
                                const newPkgs = [...formData.packages];
-                               newPkgs[idx].price = e.target.value;
+                               newPkgs[idx].price = e.target.value.replace(/\D/g, '');
                                updateFormData('packages', newPkgs);
                              }}
                            />
@@ -281,7 +567,7 @@ export default function JoinAsVendor() {
                     <div className="space-y-6">
                        <label className="flex flex-col items-center justify-center gap-4 w-full h-64 border-2 border-dashed border-brand-cream/50 rounded-[2.5rem] bg-brand-cream/5 cursor-pointer hover:bg-brand-cream/10 transition-all hover:border-brand-orange/50">
                          <div className="w-16 h-16 bg-brand-orange/10 rounded-2xl flex items-center justify-center text-brand-orange">
-                           <Image size={32} />
+                           <ImageIcon size={32} />
                          </div>
                          <div className="text-center">
                            <p className="text-sm font-black text-brand-brown">Drop photos here</p>
@@ -313,7 +599,7 @@ export default function JoinAsVendor() {
                        <div className="grid grid-cols-4 gap-2">
                          {[1,2,3,4].map(i => (
                            <div key={i} className="aspect-square bg-brand-cream/10 rounded-xl border border-brand-cream/30 flex items-center justify-center text-brand-cream/40">
-                             <Image size={16} />
+                             <ImageIcon size={16} />
                            </div>
                          ))}
                        </div>
@@ -357,17 +643,41 @@ export default function JoinAsVendor() {
                      </div>
                    </div>
 
-                   <div className="flex items-center gap-4 p-6 bg-brand-cream/10 rounded-[2rem] border border-brand-cream/30">
-                     <div className="w-12 h-12 bg-brand-orange text-white rounded-2xl flex items-center justify-center shrink-0 shadow-lg shadow-brand-orange/20">
-                       <Phone size={20} />
+                   <div className="p-6 bg-brand-cream/10 rounded-[2rem] border border-brand-cream/30 space-y-4">
+                     <div className="flex items-start gap-4">
+                       <div className="w-12 h-12 bg-brand-orange text-white rounded-2xl flex items-center justify-center shrink-0 shadow-lg shadow-brand-orange/20">
+                         <Mail size={20} />
+                       </div>
+                       <div className="flex-1">
+                         <h5 className="font-black text-sm text-brand-brown mb-1">Email verification</h5>
+                         <p className="text-sm text-brand-brown/60 leading-relaxed">
+                           We send a 6-digit code to <span className="font-bold text-brand-brown">{formData.email || 'your email from step 1'}</span>.
+                         </p>
+                       </div>
+                       <button
+                         type="button"
+                         onClick={handleSendJoinOtp}
+                         disabled={otpBusy}
+                         className="px-5 py-3 bg-[#FF5C35] text-white rounded-xl text-sm font-bold shrink-0 disabled:opacity-50 flex items-center gap-2"
+                       >
+                         {otpBusy ? <Loader2 size={16} className="animate-spin" /> : null}
+                         {otpSent ? 'Resend code' : 'Send code'}
+                       </button>
                      </div>
-                     <div className="flex-1">
-                       <h5 className="font-black text-xs text-brand-brown uppercase tracking-widest mb-1">Phone Verification</h5>
-                       <p className="text-[10px] font-bold text-brand-brown/50 uppercase tracking-widest leading-relaxed">We will send an OTP to your registered mobile number.</p>
-                     </div>
-                     <button className="px-6 py-3 bg-white border border-brand-cream/50 rounded-xl text-brand-orange font-black text-[10px] uppercase tracking-widest shadow-sm hover:border-brand-orange hover:bg-brand-orange/5 transition-all">
-                       Send OTP
-                     </button>
+                     {otpSent && (
+                       <input
+                         type="text"
+                         inputMode="numeric"
+                         maxLength={6}
+                         value={otpCode}
+                         onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                         placeholder="Enter 6-digit code"
+                         className="w-full bg-white border-2 border-brand-cream/50 rounded-xl px-4 py-3 text-lg font-black tracking-[0.4em] text-center text-brand-brown outline-none focus:border-brand-orange"
+                       />
+                     )}
+                     {otpMessage ? (
+                       <p className="text-sm font-semibold text-brand-brown/70">{otpMessage}</p>
+                     ) : null}
                    </div>
                 </div>
               )}
@@ -398,7 +708,7 @@ export default function JoinAsVendor() {
                  onClick={handleFinish}
                  className="flex items-center gap-2 px-10 py-4 bg-emerald-600 text-white rounded-xl font-black uppercase text-xs tracking-[0.2em] shadow-xl shadow-emerald-500/20 hover:scale-[1.05] active:scale-[0.98] transition-all"
                >
-                 Submit Application <ShieldCheck size={18} />
+                 Continue to create account <ShieldCheck size={18} />
                </button>
              )}
           </div>
@@ -436,13 +746,18 @@ export default function JoinAsVendor() {
   );
 }
 
-function Field({ label, icon, children }) {
+function Field({ label, icon, error, children }) {
   return (
     <div className="space-y-2">
       <label className="text-[10px] uppercase font-black tracking-widest text-brand-brown/40 ml-2 flex items-center gap-2">
         {icon} {label}
       </label>
       {children}
+      {error && (
+        <span className="text-[10px] font-black uppercase tracking-widest text-red-500 ml-2 block">
+          {error}
+        </span>
+      )}
     </div>
   );
 }

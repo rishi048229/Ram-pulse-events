@@ -1,163 +1,240 @@
-import React, { createContext, useContext, useState } from 'react';
-
-const MOCK_VENDOR = {
-  id: 'v-001',
-  name: 'Rajesh Sharma',
-  businessName: 'Royal Caterers & Events',
-  email: 'rajesh@royalcaterers.com',
-  phone: '+91 98765 43210',
-  city: 'Pune',
-  experience: 8,
-  verified: true,
-  avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80',
-  services: ['Caterers', 'Bulk Food Providers'],
-  rating: 4.8,
-  reviewsCount: 156,
-  totalBookings: 342,
-  completedEvents: 298,
-  pendingPayouts: 45000,
-  totalEarnings: 2850000,
-  profileViews: 12400,
-  memberSince: '2024-03-15',
-  bankDetails: {
-    accountNumber: '****4521',
-    ifsc: 'HDFC0001234',
-    upiId: 'rajesh@upi',
-  },
-  packages: [
-    { id: 'pkg-1', name: 'Basic', price: 500, unit: 'per plate', description: 'Standard vegetarian menu with 8 items' },
-    { id: 'pkg-2', name: 'Premium', price: 1200, unit: 'per plate', description: 'Premium veg/non-veg menu with 15 items + live counters' },
-    { id: 'pkg-3', name: 'Custom', price: 0, unit: 'custom', description: 'Fully customizable menu for your event' },
-  ],
-};
-
-const MOCK_BOOKINGS = [
-  { id: 'b-001', eventType: 'Wedding', date: '2026-05-15', guestCount: 500, location: 'Kothrud, Pune', budget: '₹6,00,000', customerName: 'Priya Deshmukh', status: 'pending', message: 'Looking for a premium wedding catering with live counters.', createdAt: '2026-04-07' },
-  { id: 'b-002', eventType: 'Corporate Event', date: '2026-04-28', guestCount: 150, location: 'Hinjewadi, Pune', budget: '₹1,50,000', customerName: 'TechCorp India', status: 'confirmed', message: 'Annual town hall meeting. Need lunch buffet + high tea.', createdAt: '2026-04-02' },
-  { id: 'b-003', eventType: 'Birthday Party', date: '2026-04-20', guestCount: 80, location: 'Baner, Pune', budget: '₹45,000', customerName: 'Amit Kulkarni', status: 'confirmed', message: 'Kids birthday party. Need kid-friendly menu.', createdAt: '2026-04-01' },
-  { id: 'b-004', eventType: 'Wedding', date: '2026-03-10', guestCount: 350, location: 'Shivajinagar, Pune', budget: '₹4,50,000', customerName: 'Sneha Patil', status: 'completed', message: 'Wedding reception catering', createdAt: '2026-02-15' },
-  { id: 'b-005', eventType: 'Religious Ceremony', date: '2026-03-05', guestCount: 200, location: 'Wakad, Pune', budget: '₹1,00,000', customerName: 'Ramesh Joshi', status: 'completed', message: 'Satyanarayan Puja followed by prasad bhojan.', createdAt: '2026-02-20' },
-  { id: 'b-006', eventType: 'Corporate Event', date: '2026-04-12', guestCount: 100, location: 'Viman Nagar, Pune', budget: '₹80,000', customerName: 'StartUp Labs', status: 'cancelled', message: 'Product launch lunch', createdAt: '2026-03-25' },
-];
-
-const MOCK_MESSAGES = [
-  {
-    id: 'm-001',
-    customerName: 'Priya Deshmukh',
-    customerAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&q=80',
-    eventType: 'Wedding',
-    lastMessage: 'Can you provide a tasting session before we finalize?',
-    timestamp: '2026-05-25T17:15:00',
-    unread: 2,
-    messages: [
-      { sender: 'customer', text: 'Hi, I am interested in your premium package for my wedding.', time: '10:00 AM' },
-      { sender: 'vendor', text: 'Thank you for reaching out! I would be happy to discuss. When is your wedding date?', time: '10:05 AM' },
-      { sender: 'customer', text: 'May 15, 2026. We are expecting around 500 guests.', time: '10:15 AM' },
-      { sender: 'customer', text: 'Can you provide a tasting session before we finalize?', time: '10:30 AM' },
-    ],
-  },
-  {
-    id: 'm-002',
-    customerName: 'TechCorp India',
-    customerAvatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=100&q=80',
-    eventType: 'Corporate Event',
-    lastMessage: 'The menu looks great. Please confirm the final count.',
-    timestamp: '2026-05-24T16:45:00',
-    unread: 0,
-    messages: [
-      { sender: 'customer', text: 'We need catering for 150 people for our annual town hall.', time: '3:00 PM' },
-      { sender: 'vendor', text: 'Sure! I have shared our corporate menu options. Please check.', time: '3:30 PM' },
-      { sender: 'customer', text: 'The menu looks great. Please confirm the final count.', time: '4:45 PM' },
-    ],
-  },
-  {
-    id: 'm-003',
-    customerName: 'Amit Kulkarni',
-    customerAvatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&q=80',
-    eventType: 'Birthday Party',
-    lastMessage: 'Can we add a chocolate fountain to the setup?',
-    timestamp: '2026-05-25T11:20:00',
-    unread: 1,
-    messages: [
-      { sender: 'customer', text: 'Hi! Need catering for a kids birthday.', time: '11:00 AM' },
-      { sender: 'vendor', text: 'We have great kid-friendly menus! How many kids?', time: '11:10 AM' },
-      { sender: 'customer', text: 'Can we add a chocolate fountain to the setup?', time: '11:20 AM' },
-    ],
-  },
-  {
-    id: 'm-004',
-    customerName: 'Sneha Patil',
-    customerAvatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&q=80',
-    eventType: 'Wedding',
-    lastMessage: 'Thank you for making our reception dinner absolutely perfect!',
-    timestamp: '2026-05-11T12:00:00',
-    unread: 0,
-    messages: [
-      { sender: 'customer', text: 'Hi Rajesh, everything is ready for tomorrow?', time: '5:00 PM' },
-      { sender: 'vendor', text: 'Yes, Sneha! Our team will arrive at the Shivajinagar venue by 3 PM to set up. All food preparations are on track.', time: '5:15 PM' },
-      { sender: 'customer', text: 'Perfect. Looking forward to the great food!', time: '5:30 PM' },
-      { sender: 'customer', text: 'Thank you for making our reception dinner absolutely perfect!', time: '12:00 PM' }
-    ]
-  }
-];
-
-const MOCK_MONTHLY_DATA = [
-  { month: 'Oct', bookings: 8, revenue: 180000, views: 850 },
-  { month: 'Nov', bookings: 12, revenue: 320000, views: 1100 },
-  { month: 'Dec', bookings: 18, revenue: 520000, views: 1800 },
-  { month: 'Jan', bookings: 15, revenue: 410000, views: 1450 },
-  { month: 'Feb', bookings: 22, revenue: 680000, views: 2200 },
-  { month: 'Mar', bookings: 28, revenue: 740000, views: 2800 },
-];
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import api from '../utils/api';
+import { mapBookingsFromApi, mapBookingFromApi } from './utils/bookingMapper';
+import { mapConversationFromApi } from './utils/messageMapper';
 
 const VendorContext = createContext(null);
 
+function normalizeVendor(data) {
+  if (!data) return null;
+  const social = data.social_links || {};
+  return {
+    ...data,
+    userId: data.userId || data.user_id || (data.role === 'vendor' ? undefined : data.id),
+    vendorProfileId: data.vendorProfileId || data.vendor_id || (data.business_name ? data.id : undefined),
+    created_at: data.created_at || data.account_created_at || null,
+    onboarding_completed: data.onboarding_completed === true || data.onboarding_completed === 'true',
+    service_areas: data.service_areas || [],
+    event_types_covered: data.event_types_covered || [],
+    social_links: social,
+    instagramUrl: social.instagram || data.instagramUrl || '',
+    facebookUrl: social.facebook || data.facebookUrl || '',
+    youtubeUrl: social.youtube || data.youtubeUrl || '',
+    websiteUrl: social.website || data.websiteUrl || '',
+  };
+}
+
 export function VendorProvider({ children }) {
-  const [isLoggedIn, setIsLoggedIn] = useState(() => {
-    return !!localStorage.getItem('token');
-  });
-  
+  const [isLoggedIn, setIsLoggedIn] = useState(() => !!localStorage.getItem('token'));
+
   const [vendor, setVendor] = useState(() => {
     const savedUser = localStorage.getItem('user');
-    return savedUser ? JSON.parse(savedUser) : null;
+    return savedUser ? normalizeVendor(JSON.parse(savedUser)) : null;
   });
 
-  const [bookings, setBookings] = useState(MOCK_BOOKINGS);
-  const [messages, setMessages] = useState(MOCK_MESSAGES);
-  const [monthlyData] = useState(MOCK_MONTHLY_DATA);
+  const [bookings, setBookings] = useState([]);
+  const [messages, setMessages] = useState([]);
+  const [monthlyData, setMonthlyData] = useState([]);
+  const [analyticsOverview, setAnalyticsOverview] = useState(null);
+  const [leaderboard, setLeaderboard] = useState(null);
+  const [loadingProfile, setLoadingProfile] = useState(() => !!localStorage.getItem('token'));
+  const [loadingBookings, setLoadingBookings] = useState(false);
+
+  const logout = useCallback(() => {
+    setIsLoggedIn(false);
+    setVendor(null);
+    setBookings([]);
+    setMessages([]);
+    setMonthlyData([]);
+    setAnalyticsOverview(null);
+    setLeaderboard(null);
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+  }, []);
+
+  const refreshBookings = useCallback(async () => {
+    if (!localStorage.getItem('token')) return;
+    setLoadingBookings(true);
+    try {
+      const { data } = await api.get('/bookings/my');
+      setBookings(mapBookingsFromApi(data.bookings || []));
+    } catch (err) {
+      console.error('Failed to fetch bookings:', err);
+    } finally {
+      setLoadingBookings(false);
+    }
+  }, []);
+
+  const refreshMessages = useCallback(async (vendorUserId) => {
+    if (!localStorage.getItem('token')) return;
+    try {
+      const { data } = await api.get('/messages/conversations');
+      const mapped = (data.conversations || []).map((c) =>
+        mapConversationFromApi(c, vendorUserId)
+      );
+      setMessages(mapped);
+    } catch (err) {
+      console.error('Failed to fetch messages:', err);
+    }
+  }, []);
+
+  const loadMessageThread = useCallback(async (partnerId, vendorUserId) => {
+    try {
+      const { data } = await api.get(`/messages/thread/${partnerId}`);
+      const threadMessages = (data.messages || []).map((m) => ({
+        id: m.id,
+        sender: m.sender_id === vendorUserId ? 'vendor' : 'customer',
+        text: m.message_text,
+        time: new Date(m.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        sentAt: m.sent_at,
+      }));
+      setMessages((prev) =>
+        prev.map((c) =>
+          c.id === partnerId || c.partnerUserId === partnerId
+            ? { ...c, messages: threadMessages, unread: 0 }
+            : c
+        )
+      );
+      return threadMessages;
+    } catch (err) {
+      console.error('Failed to load message thread:', err);
+      return [];
+    }
+  }, []);
+
+  const refreshDashboardStats = useCallback(async () => {
+    if (!localStorage.getItem('token')) return;
+    try {
+      const [statsRes, revenueRes, overviewRes, leaderboardRes] = await Promise.all([
+        api.get('/bookings/stats'),
+        api.get('/analytics/revenue', { params: { period: '1Y' } }),
+        api.get('/analytics/overview', { params: { period: '30D' } }),
+        api.get('/analytics/leaderboard'),
+      ]);
+
+      const revenue = Number(statsRes.data.totalRevenue) || 0;
+      const chartMonths = (revenueRes.data.currentYear || []).map((d) => ({
+        month: d.month,
+        bookings: 0,
+        revenue: Number(d.revenue) || 0,
+        views: 0,
+      }));
+
+      setMonthlyData(chartMonths.length > 0 ? chartMonths : []);
+      setAnalyticsOverview(overviewRes.data);
+      setLeaderboard(leaderboardRes.data);
+      setVendor((prev) =>
+        prev
+          ? normalizeVendor({
+              ...prev,
+              totalEarnings: revenue,
+              rating: prev.rating ?? statsRes.data.rating,
+            })
+          : prev
+      );
+    } catch (err) {
+      console.error('Failed to fetch dashboard stats:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    const fetchAll = async () => {
+      const token = localStorage.getItem('token');
+      if (!token) return;
+
+      setLoadingProfile(true);
+      try {
+        const { data } = await api.get('/auth/me');
+        const merged = normalizeVendor({
+          ...data.user,
+          ...(data.vendor || {}),
+          userId: data.user.id,
+          vendorProfileId: data.vendor?.id,
+          created_at: data.user.created_at || data.vendor?.created_at,
+        });
+        setVendor(merged);
+        localStorage.setItem('user', JSON.stringify(merged));
+
+        await Promise.all([
+          refreshBookings(),
+          refreshMessages(data.user.id),
+          refreshDashboardStats(),
+        ]);
+      } catch (err) {
+        if (err.response?.status === 401) {
+          logout();
+        } else {
+          console.error('Failed to fetch user profile:', err);
+        }
+      } finally {
+        setLoadingProfile(false);
+      }
+    };
+
+    if (isLoggedIn) {
+      fetchAll();
+    }
+  }, [isLoggedIn, logout, refreshBookings, refreshMessages, refreshDashboardStats]);
 
   const login = (userData) => {
     setIsLoggedIn(true);
-    const data = userData || MOCK_VENDOR;
+    const data = normalizeVendor({
+      ...userData,
+      userId: userData?.userId || userData?.user_id,
+      vendorProfileId: userData?.vendorProfileId || userData?.vendor_id,
+      created_at: userData?.created_at || userData?.account_created_at,
+    });
     setVendor(data);
     localStorage.setItem('user', JSON.stringify(data));
   };
 
-  const logout = () => {
-    setIsLoggedIn(false);
-    setVendor(null);
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-  };
-
-  const updateBookingStatus = (bookingId, newStatus) => {
-    setBookings(prev => prev.map(b => b.id === bookingId ? { ...b, status: newStatus } : b));
+  const updateBookingStatus = async (bookingId, newStatus) => {
+    try {
+      const { data } = await api.patch(`/bookings/${bookingId}/status`, { status: newStatus });
+      const mapped = mapBookingFromApi(data.booking);
+      setBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, ...mapped } : b))
+      );
+      return true;
+    } catch (err) {
+      console.error('Failed to update booking status:', err);
+      return false;
+    }
   };
 
   const updateVendorProfile = (newData) => {
-    setVendor(prev => {
-      const updated = { ...prev, ...newData };
+    setVendor((prev) => {
+      const updated = normalizeVendor({ ...prev, ...newData });
       localStorage.setItem('user', JSON.stringify(updated));
       return updated;
     });
   };
 
   return (
-    <VendorContext.Provider value={{
-      isLoggedIn, vendor, bookings, messages, monthlyData,
-      login, logout, updateBookingStatus, setVendor, updateVendorProfile,
-      setMessages, setBookings
-    }}>
+    <VendorContext.Provider
+      value={{
+        isLoggedIn,
+        vendor,
+        bookings,
+        messages,
+        monthlyData,
+        analyticsOverview,
+        leaderboard,
+        loadingProfile,
+        loadingBookings,
+        login,
+        logout,
+        updateBookingStatus,
+        setVendor,
+        updateVendorProfile,
+        setMessages,
+        setBookings,
+        refreshBookings,
+        refreshMessages,
+        loadMessageThread,
+        refreshDashboardStats,
+      }}
+    >
       {children}
     </VendorContext.Provider>
   );

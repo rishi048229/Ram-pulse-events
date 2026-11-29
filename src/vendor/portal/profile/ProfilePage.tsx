@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, AlertCircle } from 'lucide-react';
+import { useVendor } from '../../VendorContext';
 
 // Subcomponents
 import { ProfileHeader } from './ProfileHeader';
@@ -27,6 +28,7 @@ import { useIntegrityScore } from './hooks/useIntegrityScore';
 export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState(0);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const { vendor, bookings, messages, analyticsOverview, leaderboard } = useVendor();
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Form hook
@@ -36,13 +38,11 @@ export default function ProfilePage() {
     isDirty,
     errors,
     isSaving,
-    saveForm
+    saveForm,
   } = useProfileForm();
 
-  // Integrity calculation hook
   const { score, checklistItems } = useIntegrityScore(values);
 
-  // Handle save action
   const handleSave = () => {
     const success = saveForm(() => {
       setToastMessage('Profile saved successfully!');
@@ -153,12 +153,16 @@ export default function ProfilePage() {
             checklistItems={checklistItems}
             setActiveTab={setActiveTab}
           />
-          <TierCard />
-          <QuickStatsCard 
-            views={12400}
-            enquiries={45}
-            bookingsCount={24}
-            rating={4.8}
+          <TierCard
+            rank={leaderboard?.rank}
+            city={vendor?.city}
+            percentile={leaderboard?.percentile}
+          />
+          <QuickStatsCard
+            views={analyticsOverview?.profileReach || 0}
+            enquiries={messages.filter((m) => (m.unread || 0) > 0).length}
+            bookingsCount={bookings.length}
+            rating={Number(vendor?.rating) || 0}
           />
           <ProfileChecklist 
             checklistItems={checklistItems}
@@ -169,41 +173,52 @@ export default function ProfilePage() {
       </div>
 
       {/* 4. MODAL: PUBLIC-FACING READ-ONLY MOCK PROFILE */}
-      <AnimatePresence>
-        {isPreviewOpen && (
-          <PreviewProfileModal 
-            isOpen={isPreviewOpen}
-            onClose={() => setIsPreviewOpen(false)}
-            profile={profileDataMapper(values)}
-          />
-        )}
-      </AnimatePresence>
+      {isPreviewOpen && (
+        <PreviewProfileModal
+          isOpen={isPreviewOpen}
+          onClose={() => setIsPreviewOpen(false)}
+          profile={profileDataMapper(values, vendor)}
+        />
+      )}
 
     </div>
   );
 }
 
 // Convert ProfileData values to match preview requirements cleanly
-function profileDataMapper(values: any) {
+function profileDataMapper(values: any, vendor: any) {
+  const isVerified = vendor?.verified === true || vendor?.verified === 'true' || vendor?.verification_status === 'verified';
   return {
     ...values,
     // Provide backup fields if needed
     category: values.category || 'Catering',
     city: values.city || 'Pune',
     description: values.description || '',
-    email: values.email || 'rajesh@royalcaterers.com',
-    phone: values.phone || '9876543210',
+    email: values.email || '',
+    phone: values.phone || '',
     phonePrefix: values.phonePrefix || '+91',
     serviceRadius: values.serviceRadius || 80,
     serviceAreas: values.serviceAreas || [],
     eventTypesCovered: values.eventTypesCovered || [],
     portfolioImages: values.portfolioImages || [],
     coverPhotoIndex: values.coverPhotoIndex || 0,
-    docs: values.docs || {
-      aadhaar: { status: 'Verified' },
-      pan: { status: 'Verified' },
-      gst: { status: 'Pending' },
-      businessReg: { status: 'Not uploaded' }
+    docs: {
+      aadhaar: { 
+        status: vendor?.aadhaar_url ? (isVerified ? 'Verified' : 'Pending') : 'Not uploaded',
+        url: vendor?.aadhaar_url
+      },
+      pan: { 
+        status: vendor?.pan_card_url ? (isVerified ? 'Verified' : 'Pending') : 'Not uploaded',
+        url: vendor?.pan_card_url
+      },
+      gst: { 
+        status: vendor?.business_proof_url ? (isVerified ? 'Verified' : 'Pending') : 'Not uploaded',
+        url: vendor?.business_proof_url
+      },
+      businessReg: { 
+        status: vendor?.itr_url ? (isVerified ? 'Verified' : 'Pending') : 'Not uploaded',
+        url: vendor?.itr_url
+      }
     }
   };
 }

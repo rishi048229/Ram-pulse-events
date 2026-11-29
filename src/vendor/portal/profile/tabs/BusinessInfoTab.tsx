@@ -1,8 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { 
-  Camera, Eye, EyeOff, Instagram, Youtube, Facebook, Globe, Shield, CreditCard
+  Camera, Eye, EyeOff, Instagram, Youtube, Facebook, Globe, Shield, CreditCard, Loader2
 } from 'lucide-react';
 import { ProfileData } from '../profileMockData';
+import { CATEGORIES, BUSINESS_TYPES } from '../../../constants/vendorOptions';
+import { useVendor } from '../../../VendorContext';
+import api from '../../../../utils/api';
 
 interface BusinessInfoTabProps {
   values: ProfileData;
@@ -17,22 +20,34 @@ export const BusinessInfoTab: React.FC<BusinessInfoTabProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showAadhaar, setShowAadhaar] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const { updateVendorProfile } = useVendor();
 
-  // Categories list
-  const categories = [
-    'Catering', 'Wedding Planner', 'Photography', 'Decorators', 
-    'Corporate Coordinator', 'Entertainment', 'Birthday Organiser'
-  ];
-
-  // Handle avatar upload
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        setFieldValue('avatarUrl', reader.result as string);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+
+    const preview = URL.createObjectURL(file);
+    setFieldValue('avatarUrl', preview);
+    setUploadingAvatar(true);
+
+    try {
+      const formData = new FormData();
+      formData.append('profile_image', file);
+      const { data } = await api.put('/vendors/me/profile', formData);
+      if (data.vendor) {
+        updateVendorProfile(data.vendor);
+        if (data.vendor.profile_image_url) {
+          setFieldValue('avatarUrl', data.vendor.profile_image_url);
+        }
+      }
+    } catch (err) {
+      console.error('Avatar upload failed:', err);
+      alert('Could not save profile photo. Try again.');
+      setFieldValue('avatarUrl', '');
+    } finally {
+      setUploadingAvatar(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -81,20 +96,22 @@ export const BusinessInfoTab: React.FC<BusinessInfoTabProps> = ({
             {values.avatarUrl ? (
               <img 
                 src={values.avatarUrl} 
-                alt="Avatar" 
-                className="w-20 h-20 rounded-2xl object-cover border border-slate-200 shadow-inner-sm transition-transform"
+                alt="" 
+                className="w-20 h-20 rounded-2xl object-cover border border-slate-200"
               />
             ) : (
-              <div className="w-20 h-20 rounded-2xl bg-[#FFF0E6] text-[#D85A30] border border-[#FFD5CC] flex items-center justify-center text-2xl font-black">
-                {values.businessName.slice(0, 2).toUpperCase()}
+              <div className="w-20 h-20 rounded-2xl bg-[#FFF5F1] border border-dashed border-[#F3E0D6] flex items-center justify-center text-[#D85A30]/50">
+                <Camera size={22} />
               </div>
             )}
             <button 
+              type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="absolute -bottom-1 -right-1 w-7 h-7 bg-[#D85A30] hover:bg-[#c24e28] text-white rounded-lg flex items-center justify-center border-2 border-white shadow-md hover:scale-105 active:scale-95 transition-all"
-              title="Upload Avatar"
+              disabled={uploadingAvatar}
+              className="absolute -bottom-1 -right-1 w-7 h-7 bg-[#D85A30] text-white rounded-lg flex items-center justify-center border-2 border-white shadow-md disabled:opacity-60"
+              title="Upload photo"
             >
-              <Camera size={13} />
+              {uploadingAvatar ? <Loader2 size={13} className="animate-spin" /> : <Camera size={13} />}
             </button>
             <input 
               type="file" 
@@ -267,8 +284,26 @@ export const BusinessInfoTab: React.FC<BusinessInfoTabProps> = ({
               value={values.category}
               onChange={(e) => setFieldValue('category', e.target.value)}
             >
-              {categories.map((cat, i) => (
-                <option key={i} value={cat}>{cat}</option>
+              <option value="">Select category</option>
+              {CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Business Type Dropdown */}
+          <div className="space-y-1">
+            <label className="text-[9px] font-black text-slate-400 uppercase tracking-wider block ml-1">
+              Business Type
+            </label>
+            <select
+              className="w-full bg-slate-50/70 border border-slate-200/70 rounded-xl px-3.5 py-2.5 text-slate-800 font-bold focus:outline-none focus:ring-2 focus:ring-orange-400 transition-all"
+              value={values.businessType}
+              onChange={(e) => setFieldValue('businessType', e.target.value)}
+            >
+              <option value="">Select business type</option>
+              {BUSINESS_TYPES.map((type) => (
+                <option key={type} value={type}>{type}</option>
               ))}
             </select>
           </div>

@@ -116,9 +116,38 @@ export const deleteMedia = async (req, res, next) => {
 export const uploadDocument = async (req, res, next) => {
   try {
     const vendor = await VendorService.getProfile(req.user.id);
-    const { document_type } = req.body;
-    const doc = await VendorService.uploadDocument(vendor.id, req.file, document_type);
+    const { document_type, profile_field } = req.body;
+    const doc = await VendorService.uploadDocument(
+      vendor.id,
+      req.file,
+      document_type,
+      profile_field
+    );
     res.status(201).json({ message: 'Document uploaded.', document: doc });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getReviews = async (req, res, next) => {
+  try {
+    const vendor = await VendorService.getProfile(req.user.id);
+    const reviews = await VendorService.getReviews(vendor.id);
+    res.status(200).json({ reviews });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const replyToReview = async (req, res, next) => {
+  try {
+    const vendor = await VendorService.getProfile(req.user.id);
+    const { reply } = req.body;
+    if (!reply?.trim()) {
+      return res.status(400).json({ error: 'Reply text is required.' });
+    }
+    const review = await VendorService.replyToReview(vendor.id, req.params.reviewId, reply.trim());
+    res.status(200).json({ message: 'Reply saved.', review });
   } catch (error) {
     next(error);
   }

@@ -8,6 +8,7 @@ export interface ProfileData {
   panNumber: string;
   description: string;
   category: string;
+  businessType: string;
   experience: number;
   
   // Social presences
@@ -51,6 +52,7 @@ export const INITIAL_PROFILE_MOCK: ProfileData = {
   panNumber: 'ABCDE1234F',
   description: 'Royal Caterers & Events is one of the premier bulk catering and event coordinators in Pune. Serving delicious multi-cuisine feasts for over 8 years, our specialty lies in grand weddings, corporate townhalls, and private themed birthday parties. We offer live pasta counters, mocktail lounges, and traditional satvik prasad food setups. Contact us today to customize your custom event buffet menu!',
   category: 'Catering',
+  businessType: 'Sole Proprietor',
   experience: 8,
 
   instagramConnected: true,

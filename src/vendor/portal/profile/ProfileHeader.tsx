@@ -25,7 +25,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
         </p>
       </div>
 
-      <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
+      <div className="flex items-center gap-2.5 w-full sm:w-auto">
         {/* Unsaved changes dot warning */}
         {isDirty && !isSaving && (
           <span className="flex h-2 w-2 relative shrink-0">
@@ -36,7 +36,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
 
         <button 
           onClick={onPreview}
-          className="px-4 py-2.5 bg-white border border-slate-200 hover:border-[#D85A30]/50 text-slate-600 hover:text-[#D85A30] rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-1.5 shadow-sm active:scale-95"
+          className="flex-1 sm:flex-none justify-center px-4 py-2.5 bg-white border border-slate-200 hover:border-[#D85A30]/50 text-slate-600 hover:text-[#D85A30] rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-1.5 shadow-sm"
           title="Preview public visual card"
         >
           <Eye size={14} />
@@ -46,7 +46,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
         <button 
           onClick={onSave}
           disabled={isSaving}
-          className="px-5 py-2.5 bg-[#D85A30] hover:bg-[#c24e28] text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-md shadow-[#D85A30]/25 flex items-center gap-1.5 hover:scale-103 active:scale-95 disabled:opacity-50"
+          className="flex-1 sm:flex-none justify-center px-5 py-2.5 bg-[#D85A30] hover:bg-[#c24e28] text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-md shadow-[#D85A30]/25 flex items-center gap-1.5 disabled:opacity-50"
         >
           {isSaving ? (
             <Loader2 size={13} className="animate-spin" />

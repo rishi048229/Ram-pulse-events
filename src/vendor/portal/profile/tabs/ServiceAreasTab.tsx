@@ -18,16 +18,17 @@ export const ServiceAreasTab: React.FC<ServiceAreasTabProps> = ({
 
   const addAreaTag = () => {
     if (!newAreaInput.trim()) return;
-    if (values.serviceAreas.includes(newAreaInput.trim())) {
+    const areas = values.serviceAreas || [];
+    if (areas.includes(newAreaInput.trim())) {
       setNewAreaInput('');
       return;
     }
-    setFieldValue('serviceAreas', [...values.serviceAreas, newAreaInput.trim()]);
+    setFieldValue('serviceAreas', [...(values.serviceAreas || []), newAreaInput.trim()]);
     setNewAreaInput('');
   };
 
   const removeAreaTag = (tag: string) => {
-    setFieldValue('serviceAreas', values.serviceAreas.filter(a => a !== tag));
+    setFieldValue('serviceAreas', (values.serviceAreas || []).filter(a => a !== tag));
   };
 
   const handleCheckboxChange = (eventOption: string) => {
@@ -84,7 +85,7 @@ export const ServiceAreasTab: React.FC<ServiceAreasTabProps> = ({
 
             {/* Removable tag lists */}
             <div className="flex flex-wrap gap-1.5 pt-2">
-              {values.serviceAreas.map((area, idx) => (
+              { (values.serviceAreas || []).map((area, idx) => (
                 <span 
                   key={idx} 
                   className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 border border-slate-200/50 rounded-lg text-slate-600 font-bold uppercase tracking-wider text-[9px] hover:border-red-300 hover:bg-red-50 hover:text-red-500 transition-all group"

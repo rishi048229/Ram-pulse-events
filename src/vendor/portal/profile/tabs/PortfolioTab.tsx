@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react';
-import { Camera, Trash2, ShieldCheck, ArrowLeft, ArrowRight, Upload } from 'lucide-react';
+import React, { useRef, useState, useEffect } from 'react';
+import { Camera, Trash2, ShieldCheck, ArrowLeft, ArrowRight, Upload, Loader2 } from 'lucide-react';
 import { ProfileData } from '../profileMockData';
+import api from '../../../../utils/api';
 
 interface PortfolioTabProps {
   values: ProfileData;
@@ -14,6 +15,25 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
   const multiFileInputRef = useRef<HTMLInputElement>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
+  const [mediaIds, setMediaIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    const loadMedia = async () => {
+      try {
+        const { data } = await api.get('/vendors/me/media');
+        const items = data.media || data || [];
+        const urls = items.map((m: { cloudinary_url: string }) => m.cloudinary_url);
+        const ids = items.map((m: { id: string }) => m.id);
+        if (urls.length > 0) {
+          setFieldValue('portfolioImages', urls);
+          setMediaIds(ids);
+        }
+      } catch (err) {
+        console.error('Failed to load portfolio:', err);
+      }
+    };
+    loadMedia();
+  }, []);
 
   // Set selected photo as Cover Photo
   const handleSetCover = (index: number) => {
@@ -58,12 +78,11 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
   };
 
   // Handle file selections
-  const handleFileSelection = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelection = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
 
-    // Filter files (max 10MB each)
-    const validFiles = files.filter(file => {
+    const validFiles = files.filter((file) => {
       if (file.size > 10 * 1024 * 1024) {
         alert(`File ${file.name} is too large. Max allowed size is 10MB.`);
         return false;
@@ -76,40 +95,34 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
     setIsUploading(true);
     setUploadProgress(10);
 
-    // Simulate upload loader progress
-    const timer = setInterval(() => {
-      setUploadProgress(prev => {
-        if (prev >= 90) {
-          clearInterval(timer);
-          return 90;
+    const newUrls: string[] = [];
+    const newIds: string[] = [];
+
+    try {
+      for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i];
+        const formData = new FormData();
+        formData.append('file', file);
+        const { data } = await api.post('/vendors/me/media', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        const item = data.media || data;
+        if (item?.cloudinary_url) {
+          newUrls.push(item.cloudinary_url);
+          if (item.id) newIds.push(item.id);
         }
-        return prev + 20;
-      });
-    }, 200);
-
-    // Process file reads
-    const newImages: string[] = [];
-    let processed = 0;
-
-    validFiles.forEach(file => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        newImages.push(reader.result as string);
-        processed++;
-
-        if (processed === validFiles.length) {
-          clearInterval(timer);
-          setUploadProgress(100);
-          
-          setTimeout(() => {
-            setFieldValue('portfolioImages', [...values.portfolioImages, ...newImages]);
-            setIsUploading(false);
-            setUploadProgress(0);
-          }, 400);
-        }
-      };
-      reader.readAsDataURL(file);
-    });
+        setUploadProgress(Math.round(((i + 1) / validFiles.length) * 100));
+      }
+      setFieldValue('portfolioImages', [...values.portfolioImages, ...newUrls]);
+      setMediaIds((prev) => [...prev, ...newIds]);
+    } catch (err) {
+      console.error('Portfolio upload failed:', err);
+      alert('Upload failed. Please try again.');
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(0);
+      if (multiFileInputRef.current) multiFileInputRef.current.value = '';
+    }
   };
 
   return (

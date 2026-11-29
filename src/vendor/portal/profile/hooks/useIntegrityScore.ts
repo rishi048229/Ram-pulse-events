@@ -42,7 +42,7 @@ export const useIntegrityScore = (values: ProfileData) => {
     {
       id: 'verificationDocs',
       label: 'Verify official identification documents',
-      isCompleted: values.docs.aadhaar.status === 'Verified' || values.docs.pan.status === 'Verified',
+      isCompleted: values?.docs?.aadhaar?.status === 'Verified' || values?.docs?.pan?.status === 'Verified',
       tabIndex: 3
     }
   ];

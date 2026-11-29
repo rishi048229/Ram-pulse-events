@@ -4,12 +4,12 @@ const UserModel = {
   /**
    * Create a new user.
    */
-  async create({ name, email, phone, password_hash, role, city }) {
+  async create({ name, email, phone, password_hash, role, city, email_verified }) {
     const result = await pool.query(
-      `INSERT INTO users (name, email, phone, password_hash, role, city)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, name, email, phone, role, city, created_at`,
-      [name, email, phone, password_hash, role || 'customer', city]
+      `INSERT INTO users (name, email, phone, password_hash, role, city, email_verified, onboarding_completed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, name, email, phone, role, city, email_verified, onboarding_completed, created_at`,
+      [name, email, phone, password_hash, role || 'customer', city, email_verified || false, false]
     );
     return result.rows[0];
   },
@@ -30,7 +30,7 @@ const UserModel = {
    */
   async findById(id) {
     const result = await pool.query(
-      `SELECT id, name, email, phone, role, city, created_at FROM users WHERE id = $1`,
+      `SELECT id, name, email, phone, role, city, email_verified, onboarding_completed, created_at FROM users WHERE id = $1`,
       [id]
     );
     return result.rows[0];
@@ -45,7 +45,7 @@ const UserModel = {
     const setClause = keys.map((key, i) => `${key} = $${i + 1}`).join(', ');
 
     const result = await pool.query(
-      `UPDATE users SET ${setClause} WHERE id = $${keys.length + 1} RETURNING id, name, email, phone, role, city`,
+      `UPDATE users SET ${setClause} WHERE id = $${keys.length + 1} RETURNING id, name, email, phone, role, city, email_verified, onboarding_completed`,
       [...values, id]
     );
     return result.rows[0];

@@ -27,8 +27,9 @@ const AuthService = {
       email,
       phone,
       password_hash,
-      role: role || 'customer',
+      role: role || 'vendor',
       city,
+      email_verified: true,
     });
 
     logger.info(`User registered: ${user.email} (${user.role})`);
@@ -83,6 +84,8 @@ const AuthService = {
         phone: user.phone,
         role: user.role,
         city: user.city,
+        onboarding_completed: !!user.onboarding_completed,
+        created_at: user.created_at,
       },
       vendor,
       token,
@@ -115,14 +118,16 @@ const AuthService = {
 
     if (!user) {
       isNewUser = true;
-      const { name, phone, role, city, businessName } = registrationData;
+      const { name, phone, role, city, businessName, password } = registrationData;
       
+      const password_hash = password ? await bcrypt.hash(password, SALT_ROUNDS) : 'OTP_AUTH';
+
       // Create user with provided data or defaults
       user = await UserModel.create({
         name: name || email.split('@')[0],
         email,
         phone: phone || null,
-        password_hash: 'OTP_AUTH',
+        password_hash,
         role: role || 'vendor', // Default to vendor since this is the vendor portal
         city: city || null,
       });
@@ -159,6 +164,8 @@ const AuthService = {
         phone: user.phone,
         role: user.role,
         city: user.city,
+        onboarding_completed: !!user.onboarding_completed,
+        created_at: user.created_at,
       },
       vendor,
       token,

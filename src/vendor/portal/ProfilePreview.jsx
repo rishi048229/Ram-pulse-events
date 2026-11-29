@@ -316,11 +316,17 @@ export default function ProfilePreview() {
         <div className="absolute inset-x-0 bottom-0 p-12 flex flex-col md:flex-row items-end justify-between gap-8 translate-y-12">
           <div className="flex items-end gap-8">
             <div className="relative group/avatar shrink-0">
-              <img 
-                src={vendor?.profile_image_url || vendor?.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=vendor'} 
-                alt={vendor?.business_name} 
-                className="w-44 h-44 rounded-[3.5rem] border-[8px] border-white shadow-2xl object-cover bg-white"
-              />
+              {vendor?.profile_image_url ? (
+                <img 
+                  src={vendor.profile_image_url} 
+                  alt="" 
+                  className="w-44 h-44 rounded-[3.5rem] border-[8px] border-white shadow-2xl object-cover bg-white"
+                />
+              ) : (
+                <div className="w-44 h-44 rounded-[3.5rem] border-[8px] border-white shadow-2xl bg-[#FFF5F1] flex items-center justify-center text-[#D85A30]/40">
+                  <Camera size={40} />
+                </div>
+              )}
               <input 
                 type="file" 
                 ref={avatarInputRef} 

@@ -16,7 +16,7 @@ const PUBLIC_LINKS = [
 export default function VendorNavbar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { isLoggedIn, login, vendor } = useVendor();
+  const { isLoggedIn, vendor } = useVendor();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const isActive = (path) => location.pathname === path;
@@ -39,7 +39,7 @@ export default function VendorNavbar() {
           <div className="hidden lg:flex items-center gap-1">
             {PUBLIC_LINKS.map((link) => (
               <Link
-                key={link.path}
+                key={link.name}
                 to={link.path}
                 className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
                   isActive(link.path)
@@ -120,7 +120,7 @@ export default function VendorNavbar() {
               <div className="flex flex-col gap-1">
                 {PUBLIC_LINKS.map((link) => (
                   <Link
-                    key={link.path}
+                    key={link.name}
                     to={link.path}
                     onClick={() => setMobileOpen(false)}
                     className={`px-4 py-3 rounded-xl text-sm font-semibold transition-all ${

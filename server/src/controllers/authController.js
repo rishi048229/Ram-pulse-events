@@ -4,12 +4,15 @@ import { validateRequiredFields, isValidEmail } from '../utils/validator.js';
 /**
  * POST /api/auth/register
  */
+/**
+ * POST /api/auth/register
+ */
 export const register = async (req, res, next) => {
   try {
     const { name, email, phone, password, role, city, business_name, description } = req.body;
 
     // Validate required fields
-    const validation = validateRequiredFields(req.body, ['name', 'email', 'password']);
+    const validation = validateRequiredFields(req.body, ['name', 'email', 'phone', 'password']);
     if (!validation.valid) {
       return res.status(400).json({ error: validation.message });
     }
@@ -18,17 +21,18 @@ export const register = async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid email format.' });
     }
 
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters.' });
     }
 
-    // Vendor registration requires business_name
-    if (role === 'vendor' && !business_name) {
-      return res.status(400).json({ error: 'Business name is required for vendor registration.' });
+    // Password strength rules: uppercase, lowercase, number, special char
+    const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#^()_+=\[\]{}|\\:;'"<>,.?/~`-]).{8,}$/;
+    if (!passwordRegex.test(password)) {
+      return res.status(400).json({ error: 'Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character.' });
     }
 
     const result = await AuthService.register({
-      name, email, phone, password, role, city, business_name, description,
+      name, email, phone, password, role: role || 'vendor', city, business_name, description,
     });
 
     res.status(201).json({
@@ -96,16 +100,48 @@ export const getMe = async (req, res, next) => {
  */
 export const sendOTP = async (req, res, next) => {
   try {
-    const { email } = req.body;
+    const { email, phone, name, isRegister } = req.body;
     
     if (!email || !isValidEmail(email)) {
       return res.status(400).json({ error: 'Valid email is required.' });
     }
 
-    const OTPService = (await import('../services/otpService.js')).default;
-    await OTPService.sendOTP(email);
+    if (isRegister) {
+      if (!phone || !/^\d{10}$/.test(phone)) {
+        return res.status(400).json({ error: 'Valid 10-digit mobile number is required.' });
+      }
+      if (!name || name.trim().length < 3) {
+        return res.status(400).json({ error: 'Full name must be at least 3 characters.' });
+      }
 
-    res.status(200).json({ message: 'OTP sent successfully to your email.' });
+      const UserModel = (await import('../models/userModel.js')).default;
+      const existingEmail = await UserModel.findByEmail(email);
+      if (existingEmail) {
+        return res.status(409).json({ error: 'Email already registered.' });
+      }
+
+      const pool = (await import('../config/database.js')).default;
+      const existingPhone = await pool.query('SELECT id FROM users WHERE phone = $1', [phone]);
+      if (existingPhone.rows.length > 0) {
+        return res.status(409).json({ error: 'Mobile number already registered.' });
+      }
+    }
+
+    const OTPService = (await import('../services/otpService.js')).default;
+    const result = await OTPService.sendOTP(email);
+
+    const payload = {
+      message: result.emailed
+        ? 'OTP sent successfully to your email.'
+        : 'Use the verification code shown below (email delivery unavailable).',
+      emailed: result.emailed,
+    };
+
+    if (process.env.NODE_ENV !== 'production' && result.otp) {
+      payload.devOtp = result.otp;
+    }
+
+    res.status(200).json(payload);
   } catch (error) {
     next(error);
   }
@@ -116,23 +152,27 @@ export const sendOTP = async (req, res, next) => {
  */
 export const verifyOTP = async (req, res, next) => {
   try {
-    const { email, otp, name, phone, businessName, role, city } = req.body;
+    const { email, otp, isRegister } = req.body;
 
     if (!email || !otp) {
       return res.status(400).json({ error: 'Email and OTP are required.' });
     }
 
-    const registrationData = { name, phone, businessName, role, city };
-    const result = await AuthService.verifyAndLogin(email, otp, registrationData);
+    if (isRegister) {
+      const OTPService = (await import('../services/otpService.js')).default;
+      await OTPService.verifyOTP(email, otp);
+      return res.status(200).json({ message: 'Email verified successfully.' });
+    }
+
+    const result = await AuthService.verifyAndLogin(email, otp);
 
     res.status(200).json({
-      message: result.isNewUser ? 'Account created and logged in.' : 'Login successful.',
+      message: 'Login successful.',
       user: result.user,
       vendor: result.vendor,
       token: result.token,
     });
   } catch (error) {
-    // Handling specific error codes from the service
     const status = error.statusCode || 500;
     res.status(status).json({ error: error.message || 'Verification failed.' });
   }

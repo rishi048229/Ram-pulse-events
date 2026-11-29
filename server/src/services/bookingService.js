@@ -1,7 +1,10 @@
 import BookingModel from '../models/bookingModel.js';
 import VendorModel from '../models/vendorModel.js';
+import UserModel from '../models/userModel.js';
 import pool from '../config/database.js';
 import logger from '../utils/logger.js';
+import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 
 const BookingService = {
   /**
@@ -60,13 +63,13 @@ const BookingService = {
       throw Object.assign(new Error(`Cannot accept booking with status: ${booking.booking_status}`), { statusCode: 400 });
     }
 
-    const updated = await BookingModel.updateStatus(bookingId, 'accepted');
-    logger.info(`Booking ${bookingId} accepted by vendor ${vendorId}`);
+    const updated = await BookingModel.updateStatus(bookingId, 'confirmed', { setRespondedAt: true });
+    logger.info(`Booking ${bookingId} confirmed by vendor ${vendorId}`);
     return updated;
   },
 
   /**
-   * Reject a booking (vendor action).
+   * Reject a booking (vendor action) — maps to cancelled for vendor portal UI.
    */
   async rejectBooking(bookingId, vendorId) {
     const booking = await BookingModel.findById(bookingId);
@@ -80,9 +83,95 @@ const BookingService = {
       throw Object.assign(new Error(`Cannot reject booking with status: ${booking.booking_status}`), { statusCode: 400 });
     }
 
-    const updated = await BookingModel.updateStatus(bookingId, 'rejected');
-    logger.info(`Booking ${bookingId} rejected by vendor ${vendorId}`);
+    const updated = await BookingModel.updateStatus(bookingId, 'cancelled', { setRespondedAt: true });
+    logger.info(`Booking ${bookingId} cancelled by vendor ${vendorId}`);
     return updated;
+  },
+
+  /**
+   * Update booking status (vendor action).
+   */
+  async updateBookingStatus(bookingId, vendorId, newStatus) {
+    const allowed = ['pending', 'confirmed', 'completed', 'cancelled'];
+    if (!allowed.includes(newStatus)) {
+      throw Object.assign(new Error(`Invalid status: ${newStatus}`), { statusCode: 400 });
+    }
+
+    const booking = await BookingModel.findById(bookingId);
+    if (!booking) {
+      throw Object.assign(new Error('Booking not found.'), { statusCode: 404 });
+    }
+    if (booking.vendor_profile_id !== vendorId) {
+      throw Object.assign(new Error('Unauthorized: This booking does not belong to your profile.'), { statusCode: 403 });
+    }
+
+    const transitions = {
+      pending: ['confirmed', 'cancelled'],
+      confirmed: ['completed', 'cancelled'],
+      accepted: ['confirmed', 'cancelled'],
+      completed: [],
+      cancelled: [],
+      rejected: [],
+    };
+
+    const current = booking.booking_status === 'accepted' ? 'confirmed' : booking.booking_status;
+    const normalizedCurrent = current === 'rejected' ? 'cancelled' : current;
+    if (!transitions[normalizedCurrent]?.includes(newStatus)) {
+      throw Object.assign(
+        new Error(`Cannot change status from ${booking.booking_status} to ${newStatus}`),
+        { statusCode: 400 }
+      );
+    }
+
+    const setRespondedAt = ['confirmed', 'cancelled'].includes(newStatus)
+      && booking.booking_status === 'pending';
+
+    const updated = await BookingModel.updateStatus(bookingId, newStatus, { setRespondedAt });
+    logger.info(`Booking ${bookingId} status updated to ${newStatus} by vendor ${vendorId}`);
+    return updated;
+  },
+
+  /**
+   * Create an offline/manual booking (vendor action).
+   */
+  async createManualBooking(vendorId, data) {
+    const {
+      customerName, eventType, date, location, guestCount, budget, message, status = 'confirmed',
+    } = data;
+
+    if (!customerName?.trim()) {
+      throw Object.assign(new Error('Customer name is required.'), { statusCode: 400 });
+    }
+    if (!date) {
+      throw Object.assign(new Error('Event date is required.'), { statusCode: 400 });
+    }
+
+    const totalPrice = parseFloat(String(budget).replace(/[^\d.]/g, '')) || 0;
+    const passwordHash = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 10);
+    const offlineEmail = `offline.${Date.now()}.${crypto.randomBytes(4).toString('hex')}@infiesta.local`;
+
+    const customer = await UserModel.create({
+      name: customerName.trim(),
+      email: offlineEmail,
+      password_hash: passwordHash,
+      role: 'customer',
+    });
+
+    const booking = await BookingModel.create({
+      customer_id: customer.id,
+      vendor_id: vendorId,
+      event_type: eventType || 'Event',
+      event_date: date,
+      guest_count: guestCount || null,
+      location: location || '',
+      total_price: totalPrice,
+      notes: message || null,
+      booking_status: status === 'pending' ? 'pending' : 'confirmed',
+    });
+
+    const full = await BookingModel.findById(booking.id);
+    logger.info(`Manual booking ${booking.id} created by vendor ${vendorId}`);
+    return full;
   },
 
   /**

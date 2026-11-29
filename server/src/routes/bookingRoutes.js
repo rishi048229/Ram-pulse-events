@@ -6,6 +6,8 @@ import {
   getMyBookings,
   acceptBooking,
   rejectBooking,
+  updateBookingStatus,
+  createManualBooking,
   getBookingStats,
   submitReview,
 } from '../controllers/bookingController.js';
@@ -30,6 +32,8 @@ router.get('/customer/:customerId', getCustomerBookings);
 router.get('/vendor/:vendorId', getVendorBookings);
 router.patch('/:id/accept', authorize('vendor'), acceptBooking);
 router.patch('/:id/reject', authorize('vendor'), rejectBooking);
+router.patch('/:id/status', authorize('vendor'), updateBookingStatus);
+router.post('/manual', authorize('vendor'), createManualBooking);
 router.get('/stats', authorize('vendor'), getBookingStats);
 
 // ========================

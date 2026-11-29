@@ -100,36 +100,58 @@ const VendorModel = {
   },
 
   /**
+   * Recalculate vendor rating from reviews.
+   */
+  async updateRating(vendorId) {
+    const result = await pool.query(
+      `SELECT COALESCE(AVG(rating), 0)::numeric(3,2) AS avg_rating,
+              COUNT(*)::int AS review_count
+       FROM reviews WHERE vendor_id = $1`,
+      [vendorId]
+    );
+    const { avg_rating, review_count } = result.rows[0];
+    await pool.query(
+      `UPDATE vendors SET rating = $1, total_reviews = $2 WHERE id = $3`,
+      [avg_rating, review_count, vendorId]
+    );
+    return { rating: avg_rating, total_reviews: review_count };
+  },
+
+  /**
    * Complete vendor onboarding.
    */
-   async completeOnboarding(id, { 
-    business_name, city, experience, description,
+   async completeOnboarding(id, {
+    business_name, category, business_type, city, experience, description,
     selfie_url, business_photo_url, aadhaar_url, pan_card_url, business_proof_url,
-    aadhaar_number, pan_number, service_radius, cover_photo_url, itr_url
+    aadhaar_number, pan_number, service_radius, cover_photo_url, itr_url,
+    onboarding_completed
   }) {
     const result = await pool.query(
       `UPDATE vendors SET
          business_name = $1,
-         city = $2,
-         experience = $3,
-         description = $4,
-         selfie_url = $5,
-         business_photo_url = $6,
-         aadhaar_url = $7,
-         pan_card_url = $8,
-         business_proof_url = $9,
-         aadhaar_number = $10,
-         pan_number = $11,
-         service_radius = $12,
-         cover_photo_url = $13,
-         itr_url = $14,
-         onboarding_completed = TRUE
-       WHERE id = $15
+         category = $2,
+         business_type = $3,
+         city = $4,
+         experience = $5,
+         description = $6,
+         selfie_url = $7,
+         business_photo_url = $8,
+         aadhaar_url = $9,
+         pan_card_url = $10,
+         business_proof_url = $11,
+         aadhaar_number = $12,
+         pan_number = $13,
+         service_radius = $14,
+         cover_photo_url = $15,
+         itr_url = $16,
+         onboarding_completed = $17
+       WHERE id = $18
        RETURNING *`,
       [
-        business_name, city, experience, description,
+        business_name, category, business_type, city, experience, description,
         selfie_url, business_photo_url, aadhaar_url, pan_card_url, business_proof_url,
         aadhaar_number, pan_number, service_radius, cover_photo_url, itr_url,
+        onboarding_completed !== undefined ? onboarding_completed : true,
         id
       ]
     );

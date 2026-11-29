@@ -110,6 +110,41 @@ export const rejectBooking = async (req, res, next) => {
 };
 
 /**
+ * PATCH /api/bookings/:id/status
+ * Update booking status (vendor only).
+ */
+export const updateBookingStatus = async (req, res, next) => {
+  try {
+    const vendor = await VendorModel.findByUserId(req.user.id);
+    if (!vendor) return res.status(404).json({ error: 'Vendor profile not found.' });
+
+    const { status } = req.body;
+    if (!status) return res.status(400).json({ error: 'Status is required.' });
+
+    const booking = await BookingService.updateBookingStatus(req.params.id, vendor.id, status);
+    res.status(200).json({ message: 'Booking status updated.', booking });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/bookings/manual
+ * Create offline booking (vendor only).
+ */
+export const createManualBooking = async (req, res, next) => {
+  try {
+    const vendor = await VendorModel.findByUserId(req.user.id);
+    if (!vendor) return res.status(404).json({ error: 'Vendor profile not found.' });
+
+    const booking = await BookingService.createManualBooking(vendor.id, req.body);
+    res.status(201).json({ message: 'Offline booking created.', booking });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * GET /api/bookings/stats
  * Get booking dashboard stats (vendor only).
  */

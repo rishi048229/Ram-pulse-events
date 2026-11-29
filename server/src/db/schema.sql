@@ -72,6 +72,10 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
     role user_role NOT NULL DEFAULT 'customer',
     city VARCHAR(100),
+    email_verified BOOLEAN DEFAULT FALSE,
+    onboarding_completed BOOLEAN DEFAULT FALSE,
+    last_login TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -80,6 +84,8 @@ CREATE TABLE IF NOT EXISTS vendors (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     business_name VARCHAR(255) NOT NULL,
+    category VARCHAR(100),
+    business_type VARCHAR(50),
     description TEXT,
     city VARCHAR(100),
     experience INTEGER DEFAULT 0,
@@ -100,6 +106,9 @@ CREATE TABLE IF NOT EXISTS vendors (
     max_guests INTEGER DEFAULT 0,
     rating DECIMAL(3,2) DEFAULT 0.00,
     total_reviews INTEGER DEFAULT 0,
+    service_areas JSONB DEFAULT '[]'::jsonb,
+    event_types_covered JSONB DEFAULT '[]'::jsonb,
+    social_links JSONB DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT unique_user_vendor UNIQUE(user_id)
@@ -188,6 +197,7 @@ CREATE TABLE IF NOT EXISTS reviews (
     customer_id UUID NOT NULL REFERENCES users(id),
     rating INTEGER CHECK (rating >= 1 AND rating <= 5),
     comment TEXT,
+    vendor_reply TEXT,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -198,6 +208,7 @@ CREATE TABLE IF NOT EXISTS messages (
     receiver_id UUID NOT NULL REFERENCES users(id),
     booking_id UUID REFERENCES bookings(id),
     message_text TEXT NOT NULL,
+    is_read BOOLEAN DEFAULT FALSE,
     sent_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 

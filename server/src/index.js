@@ -13,6 +13,7 @@ import bookingRoutes from './routes/bookingRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
 import paymentsRoutes from './routes/paymentsRoutes.js';
+import messageRoutes from './routes/messageRoutes.js';
 
 dotenv.config();
 
@@ -72,6 +73,7 @@ app.use('/api/bookings', bookingRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/payments', paymentsRoutes);
+app.use('/api/messages', messageRoutes);
 
 // ========================
 // ERROR HANDLING (must be last)
