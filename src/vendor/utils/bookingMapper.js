@@ -20,6 +20,13 @@ export function mapBookingFromApi(row) {
     budgetRaw: price,
     status,
     message: row.notes || '',
+    slot: row.slot || 'full_day',
+    source: row.source || 'platform',
+    queuePosition: row.queue_position ? Number(row.queue_position) : null,
+    requestsForDate: Number(row.requests_for_date) || 0,
+    expiresAt: row.expires_at || null,
+    contactUnlocked: row.contact_unlocked !== false,
+    customerPhone: row.customer_phone || '',
     createdAt: row.created_at ? String(row.created_at).slice(0, 10) : '',
   };
 }

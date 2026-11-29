@@ -23,6 +23,13 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    // The API returns errors as either a string or { message, code, ... }. Normalise to a
+    // string in `data.error` (what the pages render) and keep the details in `data.errorInfo`.
+    const data = error.response?.data;
+    if (data && data.error && typeof data.error === 'object') {
+      data.errorInfo = data.error;
+      data.error = data.error.message || 'Something went wrong.';
+    }
     if (error.response?.status === 401) {
       localStorage.removeItem('token');
       // Optionally redirect to login
@@ -33,5 +40,12 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+/** Human-readable message for a failed request. */
+export const apiError = (err, fallback = 'Something went wrong. Please try again.') =>
+  err?.response?.data?.error || (err?.request ? 'Cannot reach the server. Check your connection.' : fallback);
+
+/** Machine-readable error code (e.g. LEAD_QUOTA_EXHAUSTED, DATE_FULL), if the API sent one. */
+export const apiErrorCode = (err) => err?.response?.data?.errorInfo?.code || null;
 
 export default api;

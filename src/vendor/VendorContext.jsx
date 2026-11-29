@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import api from '../utils/api';
-import { mapBookingsFromApi, mapBookingFromApi } from './utils/bookingMapper';
+import api, { apiError, apiErrorCode } from '../utils/api';
+import { mapBookingsFromApi } from './utils/bookingMapper';
 import { mapConversationFromApi } from './utils/messageMapper';
 
 const VendorContext = createContext(null);
@@ -188,19 +188,24 @@ export function VendorProvider({ children }) {
     localStorage.setItem('user', JSON.stringify(data));
   };
 
-  const updateBookingStatus = async (bookingId, newStatus) => {
+  /**
+   * Change a booking's status. Resolves to { ok, error, code } so screens can explain a
+   * refusal (date already full, lead quota used up, event not happened yet...).
+   */
+  const changeBookingStatus = async (bookingId, newStatus) => {
     try {
-      const { data } = await api.patch(`/bookings/${bookingId}/status`, { status: newStatus });
-      const mapped = mapBookingFromApi(data.booking);
-      setBookings((prev) =>
-        prev.map((b) => (b.id === bookingId ? { ...b, ...mapped } : b))
-      );
-      return true;
+      await api.patch(`/bookings/${bookingId}/status`, { status: newStatus });
+      // Accepting one request can waitlist others for the same date, so reload the list.
+      await refreshBookings();
+      return { ok: true };
     } catch (err) {
       console.error('Failed to update booking status:', err);
-      return false;
+      return { ok: false, error: apiError(err, 'Failed to update booking status.'), code: apiErrorCode(err) };
     }
   };
+
+  const updateBookingStatus = async (bookingId, newStatus) =>
+    (await changeBookingStatus(bookingId, newStatus)).ok;
 
   const updateVendorProfile = (newData) => {
     setVendor((prev) => {
@@ -225,6 +230,7 @@ export function VendorProvider({ children }) {
         login,
         logout,
         updateBookingStatus,
+        changeBookingStatus,
         setVendor,
         updateVendorProfile,
         setMessages,

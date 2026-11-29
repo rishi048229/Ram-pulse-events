@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, UserCircle, Package, CalendarCheck, MessageCircle,
   Wallet, BarChart3, Settings, ShieldCheck, LogOut, Sparkles, ChevronLeft,
-  Image as ImageIcon, Camera,
+  Image as ImageIcon, Camera, Target, ClipboardList, Crown,
 } from 'lucide-react';
 import { useVendor } from '../VendorContext';
 
@@ -12,6 +12,7 @@ const NAV_GROUPS = [
     label: 'Main',
     links: [
       { name: 'Dashboard', path: '/portal/dashboard', icon: LayoutDashboard },
+      { name: 'Leads', path: '/portal/leads', icon: Target },
       { name: 'Bookings', path: '/portal/bookings', icon: CalendarCheck },
       { name: 'Messages', path: '/portal/messages', icon: MessageCircle },
     ],
@@ -20,6 +21,7 @@ const NAV_GROUPS = [
     label: 'Business',
     links: [
       { name: 'Profile', path: '/portal/profile', icon: UserCircle },
+      { name: 'Listing & Booking Rules', path: '/portal/listing', icon: ClipboardList },
       { name: 'Services & Packages', path: '/portal/services', icon: Package },
       { name: 'Portfolio Gallery', path: '/portal/profile?tab=gallery', icon: ImageIcon },
       { name: 'Verification', path: '/portal/profile?tab=verification', icon: ShieldCheck },
@@ -30,6 +32,7 @@ const NAV_GROUPS = [
     links: [
       { name: 'Analytics', path: '/portal/analytics', icon: BarChart3 },
       { name: 'Payments', path: '/portal/payments', icon: Wallet },
+      { name: 'Plans & Leads', path: '/portal/plans', icon: Crown },
     ],
   },
   {

@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, CalendarCheck, MessageCircle, Menu } from 'lucide-react';
+import { LayoutDashboard, CalendarCheck, Target, Menu } from 'lucide-react';
 import VendorSidebar from './components/VendorSidebar';
 import { useVendor } from './VendorContext';
 
 const BOTTOM_LINKS = [
   { name: 'Home', path: '/portal/dashboard', icon: LayoutDashboard },
   { name: 'Bookings', path: '/portal/bookings', icon: CalendarCheck },
-  { name: 'Messages', path: '/portal/messages', icon: MessageCircle },
+  { name: 'Leads', path: '/portal/leads', icon: Target },
 ];
 
 export default function VendorPortalLayout() {

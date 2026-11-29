@@ -5,19 +5,21 @@
  */
 export const errorHandler = (err, req, res, next) => {
   const statusCode = err.statusCode || 500;
-  if (statusCode >= 500) {
+  // Errors raised on purpose carry a statusCode; anything else is a bug and gets logged.
+  const expected = !!err.statusCode && statusCode !== 500;
+  if (!expected) {
     console.error('❌ Error:', err.message);
     console.error(err.stack);
   }
 
   res.status(statusCode).json({
     error: {
-      message: statusCode >= 500 && process.env.NODE_ENV === 'production'
+      message: !expected && process.env.NODE_ENV === 'production'
         ? 'Internal Server Error'
         : err.message || 'Internal Server Error',
-      ...(err.code && typeof err.code === 'string' && statusCode < 500 && { code: err.code }),
-      ...(err.extra && statusCode < 500 ? err.extra : {}),
-      ...(process.env.NODE_ENV === 'development' && statusCode >= 500 && { stack: err.stack }),
+      ...(expected && typeof err.code === 'string' && { code: err.code }),
+      ...(expected && err.extra ? err.extra : {}),
+      ...(process.env.NODE_ENV === 'development' && !expected && { stack: err.stack }),
     },
   });
 };

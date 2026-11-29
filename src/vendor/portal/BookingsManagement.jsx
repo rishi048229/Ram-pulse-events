@@ -26,6 +26,7 @@ import {
   IconInfoCircle,
   IconCalendarEvent
 } from '@tabler/icons-react';
+import { useNavigate } from 'react-router-dom';
 import { useVendor } from '../VendorContext';
 import api from '../../utils/api';
 import { mapBookingFromApi, mapManualBookingToApi } from '../utils/bookingMapper';
@@ -38,7 +39,8 @@ const parseDateString = (dateStr) => {
 };
 
 export default function BookingsManagement() {
-  const { bookings, updateBookingStatus, refreshBookings, loadingBookings } = useVendor();
+  const { bookings, changeBookingStatus, refreshBookings, loadingBookings } = useVendor();
+  const navigate = useNavigate();
 
   // State Management
   const [view, setView] = useState('list'); // 'list' | 'calendar' | 'kanban'
@@ -91,6 +93,7 @@ export default function BookingsManagement() {
       case 'pending': return 'bg-[#D85A30]/10 text-[#D85A30] border-[#D85A30]/20';
       case 'completed': return 'bg-[#3B6D11]/10 text-[#3B6D11] border-[#3B6D11]/20';
       case 'cancelled': return 'bg-red-50 text-red-600 border-red-100';
+      case 'waitlisted': return 'bg-violet-50 text-violet-700 border-violet-100';
       default: return 'bg-gray-50 text-gray-600 border-gray-100';
     }
   };
@@ -140,16 +143,19 @@ export default function BookingsManagement() {
 
   // Handle status update
   const handleStatusUpdate = async (id, newStatus) => {
-    const ok = await updateBookingStatus(id, newStatus);
-    if (ok) {
+    const result = await changeBookingStatus(id, newStatus);
+    if (result.ok) {
       showToast(`Booking marked as ${newStatus}`, 'success');
       if (selectedCalendarBooking && selectedCalendarBooking.id === id) {
         setSelectedCalendarBooking((prev) => ({ ...prev, status: newStatus }));
       }
     } else {
-      showToast('Failed to update booking status.', 'error');
+      // The server explains refusals: date already full, lead unlocks used up, event not happened yet.
+      showToast(result.error, 'error');
+      if (result.code === 'LEAD_QUOTA_EXHAUSTED') navigate('/portal/plans');
     }
   };
+
 
   // Filter & Sort Core Logic
   const filteredBookings = bookings.filter(b => {
@@ -620,6 +626,19 @@ export default function BookingsManagement() {
                                 <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold border ${getStatusStyles(booking.status)}`}>
                                   {booking.status === 'pending' ? 'New Request' : booking.status}
                                 </span>
+                                {booking.status === 'pending' && booking.requestsForDate > 1 && (
+                                  <span className="px-2 py-0.5 rounded-full text-[9px] font-semibold border bg-amber-50 text-amber-700 border-amber-100">
+                                    #{booking.queuePosition} of {booking.requestsForDate} requests for this date
+                                  </span>
+                                )}
+                                {booking.status === 'pending' && booking.expiresAt && (
+                                  <span className="px-2 py-0.5 rounded-full text-[9px] font-semibold border bg-gray-50 text-gray-600 border-gray-100">
+                                    Respond by {new Date(booking.expiresAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+                                  </span>
+                                )}
+                                {booking.source === 'offline' && (
+                                  <span className="px-2 py-0.5 rounded-full text-[9px] font-semibold border bg-gray-50 text-gray-500 border-gray-100">Offline</span>
+                                )}
                               </div>
 
                               {/* Metas */}

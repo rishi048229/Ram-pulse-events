@@ -24,6 +24,9 @@ import Standards from './vendor/portal/Standards';
 import Settings from './vendor/portal/Settings';
 import OnboardingPage from './vendor/portal/OnboardingPage';
 import ProfilePreview from './vendor/portal/ProfilePreview';
+import ListingDetails from './vendor/portal/ListingDetails';
+import LeadsPage from './vendor/portal/LeadsPage';
+import PlansPage from './vendor/portal/PlansPage';
 
 function App() {
   return (
@@ -46,6 +49,9 @@ function App() {
             <Route path="payments/*" element={<Payments />} />
             <Route path="profile" element={<ProfileManagement />} />
             <Route path="services" element={<ServicesManagement />} />
+            <Route path="listing" element={<ListingDetails />} />
+            <Route path="leads" element={<LeadsPage />} />
+            <Route path="plans" element={<PlansPage />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="standards" element={<Standards />} />
             <Route path="settings" element={<Settings />} />

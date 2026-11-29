@@ -5,7 +5,8 @@ export const CATEGORIES = [
   'Makeup Artists', 'Pandits / Religious Services', 'DJ / Sound',
   'Event Managers', 'Jewelry Rental', 'Event Rentals',
   'Hotels / Venues', 'Marriage Lawns', 'Bulk Food Providers',
-  'Premium Event Planners'
+  'Premium Event Planners', 'Mehndi Artists', 'Baraat Bands & Dhol',
+  'Choreographers', 'Invitations & Gifts'
 ];
 
 // Legal / business structure of the vendor, collected for KYC purposes.
