@@ -1,5 +1,5 @@
 import React from 'react';
-import ProfilePage from './profile/ProfilePage';
+import ProfilePage from './ProfilePage';
 
 export default function ProfileManagement() {
   return <ProfilePage />;

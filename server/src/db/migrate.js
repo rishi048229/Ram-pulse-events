@@ -47,6 +47,12 @@ export async function runMigrations(log = console.log) {
     );
   }
   log('Backfilled vendor category slugs.');
+
+  // Profile strength is stored on the vendor row; recompute it with the current formula.
+  const { default: VendorService } = await import('../services/vendorService.js');
+  const vendors = await pool.query('SELECT id FROM vendors');
+  for (const v of vendors.rows) await VendorService.refreshCompletion(v.id);
+  log(`Recomputed profile strength for ${vendors.rows.length} vendors.`);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {

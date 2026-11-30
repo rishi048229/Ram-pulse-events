@@ -3,6 +3,7 @@ import logger from '../utils/logger.js';
 import { httpError, withTransaction, notify } from '../utils/tx.js';
 import ReviewService from './reviewService.js';
 import LeadService from './leadService.js';
+import VendorService from './vendorService.js';
 
 const audit = (db, adminId, action, targetType, targetId, note) =>
   db.query(
@@ -130,6 +131,9 @@ const AdminService = {
         { kind: 'verification', link: '/portal/profile?tab=verification', email: true }
       );
       logger.info(`Vendor ${vendorId} verification ${action} by admin ${adminId}`);
+      return vendor;
+    }).then(async (vendor) => {
+      await VendorService.refreshCompletion(vendorId);
       return vendor;
     });
   },

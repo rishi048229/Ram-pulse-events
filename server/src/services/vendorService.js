@@ -25,23 +25,37 @@ const VendorService = {
   },
 
   /**
-   * Calculate profile completion percentage dynamically.
+   * Profile strength: nine equally weighted things that make a listing convert.
+   * The Profile page shows the same checklist (src/vendor/portal/ProfilePage.jsx) —
+   * keep the two in step.
    */
   calculateCompletionPercentage(vendor) {
-    let score = 0;
-    if (vendor.business_name) score += 10;
-    if (vendor.category) score += 5;
-    if (vendor.business_type) score += 5;
-    if (vendor.description) score += 10;
-    if (vendor.city) score += 10;
-    if (vendor.experience !== null && vendor.experience !== undefined) score += 5;
-    if (vendor.aadhaar_number || vendor.aadhaar_url) score += 15;
-    if (vendor.pan_number || vendor.pan_card_url) score += 15;
-    if (vendor.profile_image_url || vendor.selfie_url) score += 15;
-    if (vendor.business_photo_url) score += 10;
-    // Category listing details (prices, capacity, policies) are what customers filter on,
-    // so they carry 15% of the completion score.
-    return Math.min(Math.round(score * 0.85) + (vendor.listing_complete ? 15 : 0), 100);
+    const list = (v) => (Array.isArray(v) ? v : []);
+    const checks = [
+      !!vendor.profile_image_url,
+      !!vendor.cover_photo_url,
+      (vendor.description || '').trim().length >= 80,
+      !!vendor.listing_complete,
+      Number(vendor.photo_count) >= 10,
+      list(vendor.service_areas).length > 0,
+      list(vendor.event_types_covered).length > 0,
+      Object.values(vendor.social_links || {}).some(Boolean),
+      vendor.verification_status === 'verified',
+    ];
+    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
+  },
+
+  /** Recompute and store profile strength. Call after anything in the checklist changes. */
+  async refreshCompletion(vendorId) {
+    const res = await pool.query(
+      `SELECT v.*, (SELECT COUNT(*)::int FROM media m WHERE m.vendor_id = v.id AND m.media_type <> 'video') AS photo_count
+         FROM vendors v WHERE v.id = $1`,
+      [vendorId]
+    );
+    if (!res.rows[0]) return 0;
+    const percentage = this.calculateCompletionPercentage(res.rows[0]);
+    await pool.query('UPDATE vendors SET profile_completed_percentage = $1 WHERE id = $2', [percentage, vendorId]);
+    return percentage;
   },
 
   /**
@@ -160,8 +174,7 @@ const VendorService = {
 
     if (Object.keys(fields).length) {
       const updated = await VendorModel.update(vendor.id, fields);
-      const percentage = this.calculateCompletionPercentage(updated);
-      await pool.query('UPDATE vendors SET profile_completed_percentage = $1 WHERE id = $2', [percentage, vendor.id]);
+      await this.refreshCompletion(vendor.id);
     }
     return this.getListing(userId);
   },
@@ -206,6 +219,8 @@ const VendorService = {
 
     // Update user fields if provided (phone, onboarding_completed)
     if (updates.phone) {
+      updates.phone = String(updates.phone).replace(/\D/g, '').slice(-10);
+      if (!/^[6-9]\d{9}$/.test(updates.phone)) throw httpError(400, 'Enter a valid 10-digit mobile number.', 'VALIDATION');
       await pool.query(
         `UPDATE users SET phone = $1 WHERE id = $2`,
         [updates.phone, vendor.user_id]
@@ -230,8 +245,34 @@ const VendorService = {
     for (const key of allowedFields) {
       if (updates[key] !== undefined) {
         if (['service_areas', 'event_types_covered', 'social_links'].includes(key)) {
-          const val = updates[key];
-          filtered[key] = typeof val === 'string' ? JSON.parse(val) : val;
+          let val = updates[key];
+          try {
+            if (typeof val === 'string') val = JSON.parse(val);
+          } catch {
+            throw httpError(400, `${key} is not valid.`, 'VALIDATION');
+          }
+          if (key === 'social_links') {
+            const links = {};
+            for (const name of ['instagram', 'facebook', 'youtube', 'website']) {
+              const url = String(val?.[name] || '').trim().slice(0, 300);
+              if (url && !/^https?:\/\//i.test(url)) throw httpError(400, `The ${name} link must start with https://`, 'VALIDATION');
+              links[name] = url;
+            }
+            val = links;
+          } else {
+            if (!Array.isArray(val)) throw httpError(400, `${key} must be a list.`, 'VALIDATION');
+            val = [...new Set(val.map((s) => String(s).trim().slice(0, 60)).filter(Boolean))].slice(0, 60);
+          }
+          // Serialise ourselves: the pg driver would send a JS array as a Postgres array,
+          // which is not valid JSON for these jsonb columns.
+          filtered[key] = JSON.stringify(val);
+        } else if (['experience', 'service_radius', 'min_guests', 'max_guests'].includes(key)) {
+          const n = parseInt(updates[key], 10);
+          if (Number.isInteger(n) && n >= 0 && n <= 1000000) filtered[key] = n;
+        } else if (['business_name', 'city', 'category', 'business_type', 'aadhaar_number', 'pan_number'].includes(key)) {
+          filtered[key] = String(updates[key]).trim().slice(0, 250);
+        } else if (key === 'description') {
+          filtered[key] = String(updates[key]).slice(0, 2000);
         } else {
           filtered[key] = updates[key];
         }
@@ -239,19 +280,19 @@ const VendorService = {
     }
 
     // Even if no vendor fields are updated, we might have updated the user phone or cover photo
-    let updatedVendor = vendor;
     if (Object.keys(filtered).length > 0) {
-      updatedVendor = await VendorModel.update(vendor.id, filtered);
+      await VendorModel.update(vendor.id, filtered);
     }
     
     // Calculate and update profile completion percentage
     await this.syncCategory(vendor.id);
     const finalVendorRes = await pool.query('SELECT * FROM vendors WHERE id = $1', [vendor.id]);
-    const percentage = this.calculateCompletionPercentage(finalVendorRes.rows[0]);
-    await pool.query('UPDATE vendors SET profile_completed_percentage = $1 WHERE id = $2', [percentage, vendor.id]);
+    const percentage = await this.refreshCompletion(vendor.id);
 
     logger.info(`Vendor profile updated: ${vendor.id}`);
-    return { ...updatedVendor, profile_completed_percentage: percentage, phone: updates.phone || vendor.phone };
+    // Return the row as it is after category sync, so the client sees the new slug,
+    // listing status and booking defaults straight away.
+    return { ...finalVendorRes.rows[0], profile_completed_percentage: percentage, phone: updates.phone || vendor.phone };
   },
 
   /**
@@ -287,6 +328,7 @@ const VendorService = {
         [vendorId, mediaType, uploaded.secure_url, uploaded.public_id]
       );
 
+      await this.refreshCompletion(vendorId);
       logger.info(`Media uploaded for vendor ${vendorId}: ${uploaded.public_id}`);
       return result.rows[0];
     } catch (error) {
@@ -324,6 +366,7 @@ const VendorService = {
 
     // Delete from DB
     await pool.query(`DELETE FROM media WHERE id = $1`, [mediaId]);
+    await this.refreshCompletion(vendorId);
     logger.info(`Media deleted: ${mediaId}`);
     return { deleted: true };
   },
@@ -577,8 +620,7 @@ const VendorService = {
       await this.syncCategory(vendorId);
       if (aadhaarUrl || panUrl || businessProofUrl || selfieUrl) await this.markVerificationSubmitted(vendorId);
       const finalVendorRes = await pool.query('SELECT * FROM vendors WHERE id = $1', [vendorId]);
-      const percentage = this.calculateCompletionPercentage(finalVendorRes.rows[0]);
-      await pool.query('UPDATE vendors SET profile_completed_percentage = $1 WHERE id = $2', [percentage, vendorId]);
+      const percentage = await this.refreshCompletion(vendorId);
 
       logger.info(`Onboarding completed successfully for vendor: ${vendorId}`);
       return { 

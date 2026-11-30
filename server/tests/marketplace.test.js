@@ -361,3 +361,24 @@ test('plan limits: a Starter vendor cannot exceed the photo allowance', async ()
     (e) => e.statusCode === 402 && e.code === 'PLAN_LIMIT_REACHED'
   );
 });
+
+test('profile update stores lists and links correctly and validates input', async () => {
+  const vendor = await makeVendor();
+  const updated = await VendorService.updateProfile(vendor.userId, {
+    business_name: `${TAG} Renamed`, phone: '9812345678', experience: '7', service_radius: 120,
+    service_areas: ['Kothrud', 'Baner', 'Kothrud', ''], event_types_covered: ['Wedding'],
+    social_links: { instagram: 'https://instagram.com/x', website: '' },
+    description: 'We cook for weddings and corporate events across Pune.', lead_credits: 999,
+  });
+  assert.deepEqual(updated.service_areas, ['Kothrud', 'Baner']);
+  assert.deepEqual(updated.event_types_covered, ['Wedding']);
+  assert.equal(updated.social_links.instagram, 'https://instagram.com/x');
+  assert.equal(updated.experience, 7);
+  assert.equal(updated.lead_credits, 0, 'fields outside the allow-list are ignored');
+  assert.equal(updated.category_slug, 'catering');
+
+  await assert.rejects(VendorService.updateProfile(vendor.userId, { phone: '12345' }), (e) => e.statusCode === 400);
+  await assert.rejects(
+    VendorService.updateProfile(vendor.userId, { social_links: { website: 'javascript:alert(1)' } }), (e) => e.statusCode === 400);
+  await assert.rejects(VendorService.updateProfile(vendor.userId, { service_areas: 'not-a-list' }), (e) => e.statusCode === 400);
+});
