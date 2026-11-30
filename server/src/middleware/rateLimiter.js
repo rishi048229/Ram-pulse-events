@@ -53,3 +53,31 @@ setInterval(() => {
     }
   }
 }, 5 * 60 * 1000); // Every 5 minutes
+
+/**
+ * Brute-force guard for password login and OTP verification:
+ * 10 attempts per IP + email in 15 minutes.
+ */
+const loginAttempts = new Map();
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX = 10;
+
+export const loginRateLimiter = (req, res, next) => {
+  const key = `${req.ip}|${String(req.body?.email || '').toLowerCase()}`;
+  const now = Date.now();
+  const recent = (loginAttempts.get(key) || []).filter((t) => now - t < LOGIN_WINDOW_MS);
+  if (recent.length >= LOGIN_MAX) {
+    logger.warn(`Login rate limit exceeded for ${key}`);
+    return res.status(429).json({ error: 'Too many attempts. Please wait 15 minutes and try again.' });
+  }
+  recent.push(now);
+  loginAttempts.set(key, recent);
+  next();
+};
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, timestamps] of loginAttempts.entries()) {
+    if (!timestamps.some((t) => now - t < LOGIN_WINDOW_MS)) loginAttempts.delete(key);
+  }
+}, 5 * 60 * 1000).unref();

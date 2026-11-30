@@ -33,7 +33,15 @@ export const lockVendorDate = (client, vendorId, date) =>
 export const hashIp = (ip) =>
   (ip ? crypto.createHmac('sha256', process.env.JWT_SECRET || 'ip').update(String(ip)).digest('hex') : null);
 
-export async function notify(db, userId, title, message) {
+/**
+ * Record an in-app notification. With `email: true` it is also queued for email; the
+ * row is written in the caller's transaction, so nothing is sent if that rolls back
+ * (services/notificationService.js drains the queue).
+ */
+export async function notify(db, userId, title, message, { kind = 'general', link = null, email = false } = {}) {
   if (!userId) return;
-  await db.query(`INSERT INTO notifications (user_id, title, message) VALUES ($1, $2, $3)`, [userId, title, message]);
+  await db.query(
+    `INSERT INTO notifications (user_id, title, message, kind, link, send_email) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [userId, title, message, kind, link, email]
+  );
 }

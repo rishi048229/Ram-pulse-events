@@ -208,6 +208,24 @@ export const createPackage = async (req, res, next) => {
       return res.status(400).json({ error: 'package_name and price are required.' });
     }
 
+    const { default: PlanService } = await import('../services/planService.js');
+    const { default: pool } = await import('../config/database.js');
+    const [ent, count] = await Promise.all([
+      PlanService.getEntitlements(vendor.id),
+      pool.query(
+        `SELECT COUNT(*)::int AS n FROM vendor_packages p JOIN vendor_services s ON s.id = p.vendor_service_id WHERE s.vendor_id = $1`,
+        [vendor.id]
+      ),
+    ]);
+    if (count.rows[0].n >= ent.features.packages) {
+      return res.status(402).json({
+        error: {
+          message: `The ${ent.plan.name} plan allows ${ent.features.packages} packages. Upgrade your plan to add more.`,
+          code: 'PLAN_LIMIT_REACHED',
+        },
+      });
+    }
+
     const pkg = await ServiceModel.createPackage({
       vendor_service_id: req.params.serviceId,
       package_name,

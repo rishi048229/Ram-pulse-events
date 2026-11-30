@@ -1,5 +1,23 @@
 import AuthService from '../services/authService.js';
+import jwt from 'jsonwebtoken';
 import { validateRequiredFields, isValidEmail } from '../utils/validator.js';
+
+// Proof that an email passed OTP verification, handed to the client between the
+// "verify code" and "create password" steps of signup.
+const signEmailProof = (email) =>
+  jwt.sign({ email: String(email).toLowerCase(), purpose: 'register' }, process.env.JWT_SECRET, { expiresIn: '20m' });
+
+const emailProofValid = (token, email) => {
+  try {
+    const decoded = jwt.verify(String(token || ''), process.env.JWT_SECRET);
+    return decoded.purpose === 'register' && decoded.email === String(email).toLowerCase();
+  } catch {
+    return false;
+  }
+};
+
+// Accounts people may create for themselves. Admins are created with `npm run admin:create`.
+const SELF_SERVICE_ROLES = ['vendor', 'customer'];
 
 /**
  * POST /api/auth/register
@@ -9,7 +27,11 @@ import { validateRequiredFields, isValidEmail } from '../utils/validator.js';
  */
 export const register = async (req, res, next) => {
   try {
-    const { name, email, phone, password, role, city, business_name, description } = req.body;
+    const { name, email, phone, password, role, city, business_name, description, verification_token } = req.body;
+
+    if (role && !SELF_SERVICE_ROLES.includes(role)) {
+      return res.status(403).json({ error: 'This account type cannot be created here.' });
+    }
 
     // Validate required fields
     const validation = validateRequiredFields(req.body, ['name', 'email', 'phone', 'password']);
@@ -19,6 +41,10 @@ export const register = async (req, res, next) => {
 
     if (!isValidEmail(email)) {
       return res.status(400).json({ error: 'Invalid email format.' });
+    }
+
+    if (!emailProofValid(verification_token, email)) {
+      return res.status(400).json({ error: 'Please verify your email with the code we sent before creating a password.' });
     }
 
     if (password.length < 8) {
@@ -161,7 +187,7 @@ export const verifyOTP = async (req, res, next) => {
     if (isRegister) {
       const OTPService = (await import('../services/otpService.js')).default;
       await OTPService.verifyOTP(email, otp);
-      return res.status(200).json({ message: 'Email verified successfully.' });
+      return res.status(200).json({ message: 'Email verified successfully.', verificationToken: signEmailProof(email) });
     }
 
     const result = await AuthService.verifyAndLogin(email, otp);

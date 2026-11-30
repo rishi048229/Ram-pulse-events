@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, CalendarCheck, Target, Menu } from 'lucide-react';
+import { LayoutDashboard, CalendarCheck, Target, Menu, Bell } from 'lucide-react';
 import VendorSidebar from './components/VendorSidebar';
 import { useVendor } from './VendorContext';
 
@@ -46,6 +46,9 @@ export default function VendorPortalLayout() {
 
   const isOnboarding = isOnboardingPath;
 
+  // Onboarding is a full-screen flow with its own header: no sidebar, no page padding.
+  if (isOnboarding) return <Outlet />;
+
   return (
     <div className="min-h-screen bg-[#FAFAFA] overflow-x-hidden">
       {!isOnboarding && (
@@ -59,7 +62,14 @@ export default function VendorPortalLayout() {
             <Menu size={20} />
           </button>
           <span className="text-sm font-bold text-brand-brown">Infiesta</span>
-          <div className="w-10" />
+          <button
+            type="button"
+            onClick={() => navigate('/portal/notifications')}
+            className="w-10 h-10 rounded-xl border border-gray-100 flex items-center justify-center text-brand-brown"
+            aria-label="Notifications"
+          >
+            <Bell size={18} />
+          </button>
         </header>
       )}
 
@@ -89,6 +99,15 @@ export default function VendorPortalLayout() {
         } ${!isOnboarding ? 'pb-20 md:pb-0' : ''}`}
       >
         <div className="p-4 md:p-6 max-w-[1200px] mx-auto w-full">
+          {vendor?.verification_status === 'rejected' && (
+            <div role="status" className="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900">
+              <span className="font-bold">Verification needs your attention.</span>{' '}
+              {vendor.verification_note}{' '}
+              <button type="button" onClick={() => navigate('/portal/profile?tab=verification')} className="font-bold underline">
+                Upload again
+              </button>
+            </div>
+          )}
           <Outlet />
         </div>
       </main>

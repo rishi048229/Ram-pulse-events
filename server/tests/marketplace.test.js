@@ -284,3 +284,80 @@ test('public search never exposes KYC or contact data and honours category filte
     (e) => e.statusCode === 400
   );
 });
+
+test('onboarding in three calls, verification workflow, notifications and admin decision', async () => {
+  const { default: AdminService } = await import('../src/services/adminService.js');
+  const { default: NotificationService } = await import('../src/services/notificationService.js');
+
+  const userId = await makeUser('vendor', `${TAG} Newbie`);
+  const created = await pool.query(
+    `INSERT INTO vendors (user_id, business_name) VALUES ($1, $2) RETURNING id`, [userId, `${TAG} New Decor`]
+  );
+  const vendorId = created.rows[0].id;
+  vendorIds.push(vendorId);
+
+  // 1) draft with profile fields, 2) category details, 3) complete.
+  await VendorService.completeOnboarding(vendorId, {}, {
+    name: 'Asha Newbie', business_name: `${TAG} New Decor`, category: 'Decorators', business_type: 'Sole Proprietor',
+    phone: '9876543210', city: 'Pune, Mumbai', experience: '4', onboarding_completed: 'false',
+  });
+  let row = (await pool.query(`SELECT * FROM vendors WHERE id = $1`, [vendorId])).rows[0];
+  assert.equal(row.onboarding_completed, false);
+  assert.equal(row.category_slug, 'decor');
+  assert.equal(row.daily_capacity, 2, 'category defaults applied');
+
+  const listing = await VendorService.updateListing(userId, {
+    details: { banquet_decor_price: 75000, decor_types: ['Stage', 'Floral'] },
+  });
+  assert.equal(listing.listing_complete, true);
+
+  await VendorService.completeOnboarding(vendorId, {}, { onboarding_completed: 'true' });
+  row = (await pool.query(`SELECT * FROM vendors WHERE id = $1`, [vendorId])).rows[0];
+  assert.equal(row.onboarding_completed, true);
+  assert.equal(row.business_name, `${TAG} New Decor`, 'the final call keeps what the draft saved');
+  assert.equal(Number(row.starting_price), 75000);
+  assert.equal(row.verification_status, 'unsubmitted');
+
+  // Documents arrive -> queued for the admin.
+  await pool.query(`UPDATE vendors SET aadhaar_url = 'https://example.invalid/a.jpg' WHERE id = $1`, [vendorId]);
+  await VendorService.markVerificationSubmitted(vendorId);
+  const queue = await AdminService.listVendors({ status: 'pending', q: `${TAG} New Decor` });
+  assert.equal(queue.vendors.length, 1);
+
+  const adminId = await makeUser('admin', `${TAG} Admin`);
+  await assert.rejects(
+    AdminService.decideVerification(adminId, vendorId, { action: 'reject', note: 'blurry' }),
+    (e) => e.code === 'REASON_REQUIRED'
+  );
+  await AdminService.decideVerification(adminId, vendorId, { action: 'reject', note: 'The Aadhaar photo is blurred, please upload again.' });
+  row = (await pool.query(`SELECT verification_status, verified_status FROM vendors WHERE id = $1`, [vendorId])).rows[0];
+  assert.deepEqual(row, { verification_status: 'rejected', verified_status: false });
+
+  await VendorService.markVerificationSubmitted(vendorId); // vendor uploads again
+  await AdminService.decideVerification(adminId, vendorId, { action: 'approve' });
+  row = (await pool.query(`SELECT verification_status, verified_status FROM vendors WHERE id = $1`, [vendorId])).rows[0];
+  assert.deepEqual(row, { verification_status: 'verified', verified_status: true });
+
+  const inbox = await NotificationService.list(userId);
+  assert.equal(inbox.unread, 2);
+  assert.equal(inbox.notifications[0].title, 'You are verified');
+  await NotificationService.markAllRead(userId);
+  assert.equal(await NotificationService.unreadCount(userId), 0);
+
+  const detail = await AdminService.getVendor(vendorId);
+  assert.equal(detail.history.length, 2);
+  await pool.query(`DELETE FROM admin_actions WHERE admin_id = $1`, [adminId]);
+});
+
+test('plan limits: a Starter vendor cannot exceed the photo allowance', async () => {
+  const vendor = await makeVendor({ ageDays: 400 });
+  await pool.query(
+    `INSERT INTO media (vendor_id, media_type, cloudinary_url, public_id)
+     SELECT $1, 'image', 'https://example.invalid/p.jpg', 'test-' || g FROM generate_series(1, 15) g`,
+    [vendor.id]
+  );
+  await assert.rejects(
+    VendorService.uploadMedia(vendor.id, { path: 'nowhere' }, 'image'),
+    (e) => e.statusCode === 402 && e.code === 'PLAN_LIMIT_REACHED'
+  );
+});

@@ -1,929 +1,549 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  ShieldCheck, 
-  Camera, 
-  Upload, 
-  FileText, 
-  CheckCircle2, 
-  AlertCircle,
-  Loader2,
-  ChevronRight,
-  ArrowLeft,
-  X,
-  Building2,
-  User,
-  Phone,
-  Mail,
-  MapPin,
-  Briefcase,
-  Image as ImageIcon
-} from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  Loader2, ArrowLeft, ArrowRight, Check, AlertCircle, CheckCircle2, Sparkles, Search, X, Camera,
+  UploadCloud, FileText, ShieldCheck, UtensilsCrossed, Building2, Trees, Flower2, Video, Brush,
+  Hand, Music, Drum, Flame, ClipboardList, Crown, Gem, Armchair, Footprints, Gift, Store,
+} from 'lucide-react';
+import api, { apiError } from '../../utils/api';
 import { useVendor } from '../VendorContext';
 import { CATEGORIES, BUSINESS_TYPES } from '../constants/vendorOptions';
+import { Field } from './ListingDetails';
 
-const STATE_CITY_MAP = {
-  'Maharashtra': ['Pune', 'Mumbai', 'Nagpur', 'Nashik', 'Thane'],
-  'Delhi': ['New Delhi', 'Noida', 'Gurgaon', 'Faridabad', 'Ghaziabad'],
-  'Karnataka': ['Bangalore', 'Mysore', 'Hubli', 'Mangalore', 'Belgaum'],
-  'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Trichy', 'Salem'],
-  'Telangana': ['Hyderabad', 'Warangal', 'Nizamabad', 'Karimnagar'],
-  'Gujarat': ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Jamnagar'],
-  'Rajasthan': ['Jaipur', 'Jodhpur', 'Udaipur', 'Kota', 'Ajmer'],
-  'Uttar Pradesh': ['Lucknow', 'Kanpur', 'Agra', 'Varanasi', 'Allahabad']
+const CATEGORY_ICONS = {
+  catering: UtensilsCrossed, 'bulk-food': UtensilsCrossed, venues: Building2, lawns: Trees, decor: Flower2,
+  photography: Camera, videography: Video, makeup: Brush, mehndi: Hand, 'dj-sound': Music, bands: Drum,
+  pandit: Flame, 'event-managers': ClipboardList, 'premium-planners': Crown, 'jewelry-rental': Gem,
+  rentals: Armchair, choreography: Footprints, invitations: Gift,
 };
 
-const METRO_SUGGESTIONS = [
-  { city: 'Mumbai', state: 'Maharashtra' },
-  { city: 'Pune', state: 'Maharashtra' },
-  { city: 'Bangalore', state: 'Karnataka' },
-  { city: 'Delhi', state: 'Delhi' },
-  { city: 'Hyderabad', state: 'Telangana' },
-  { city: 'Chennai', state: 'Tamil Nadu' }
+const CITIES = [
+  'Mumbai', 'Pune', 'Nagpur', 'Nashik', 'Thane', 'Navi Mumbai', 'Aurangabad', 'Kolhapur', 'Solapur', 'Amravati',
+  'New Delhi', 'Noida', 'Gurgaon', 'Faridabad', 'Ghaziabad', 'Bengaluru', 'Mysuru', 'Mangaluru', 'Hubballi',
+  'Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Hyderabad', 'Warangal', 'Visakhapatnam', 'Vijayawada',
+  'Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Jaipur', 'Jodhpur', 'Udaipur', 'Kota', 'Ajmer', 'Lucknow', 'Kanpur',
+  'Agra', 'Varanasi', 'Prayagraj', 'Meerut', 'Kolkata', 'Howrah', 'Siliguri', 'Patna', 'Ranchi', 'Jamshedpur',
+  'Bhopal', 'Indore', 'Gwalior', 'Jabalpur', 'Raipur', 'Bhubaneswar', 'Cuttack', 'Chandigarh', 'Ludhiana',
+  'Amritsar', 'Jalandhar', 'Dehradun', 'Haridwar', 'Shimla', 'Jammu', 'Srinagar', 'Guwahati', 'Kochi',
+  'Thiruvananthapuram', 'Kozhikode', 'Panaji', 'Margao',
 ];
 
-const OnboardingPage = () => {
+const STEPS = [
+  { id: 'business', title: 'Your business', hint: 'Who you are and what you do' },
+  { id: 'location', title: 'Where you work', hint: 'Cities you take bookings in' },
+  { id: 'offering', title: 'Prices & details', hint: 'What customers filter on' },
+  { id: 'verify', title: 'Get verified', hint: 'Optional now, needed for the badge' },
+  { id: 'review', title: 'Review', hint: 'Check and go live' },
+];
+
+const DOCS = [
+  { key: 'aadhaar', label: 'Aadhaar card', existing: 'aadhaar_url', help: 'Front side, clearly readable' },
+  { key: 'pan', label: 'PAN card', existing: 'pan_card_url', help: 'Individual or business PAN' },
+  { key: 'businessProof', label: 'Business proof', existing: 'business_proof_url', help: 'GST certificate, Shop Act, FSSAI or trade licence' },
+  { key: 'businessPhoto', label: 'Photo of your business', existing: 'business_photo_url', help: 'Shop front, venue, kitchen or team at work' },
+];
+
+const MAX_FILE_MB = 10;
+const inputCls =
+  'w-full h-11 px-3.5 rounded-xl border border-gray-200 bg-white text-sm text-brand-brown placeholder:text-gray-300 ' +
+  'focus:outline-none focus:border-brand-orange focus:ring-2 focus:ring-brand-orange/15 transition';
+
+function TextField({ id, label, required, error, hint, children }) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-xs font-semibold text-gray-600 mb-1.5">
+        {label} {required && <span className="text-brand-orange">*</span>}
+      </label>
+      {children}
+      {error ? <p className="mt-1 text-[11px] font-medium text-red-600">{error}</p>
+        : hint ? <p className="mt-1 text-[11px] text-gray-400">{hint}</p> : null}
+    </div>
+  );
+}
+
+export default function OnboardingPage() {
   const navigate = useNavigate();
-  const { vendor, updateVendorProfile } = useVendor();
-  const [currentStep, setCurrentStep] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [successMessage, setSuccessMessage] = useState(null);
-  
-  const [selectedState, setSelectedState] = useState('');
-  const [selectedCities, setSelectedCities] = useState([]);
+  const { vendor, updateVendorProfile, logout } = useVendor();
+  const [step, setStep] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [cityQuery, setCityQuery] = useState('');
+  const [showErrors, setShowErrors] = useState(false);
 
-  // Initialize selected state and cities from vendor.city or formData.city on mount
-  useEffect(() => {
-    const initialCity = vendor?.city || '';
-    if (initialCity) {
-      const citiesList = initialCity.split(',').map(c => c.trim());
-      let foundState = '';
-      for (const [state, cities] of Object.entries(STATE_CITY_MAP)) {
-        if (citiesList.some(c => cities.includes(c))) {
-          foundState = state;
-          break;
-        }
-      }
-      if (foundState) {
-        setSelectedState(foundState);
-        const validCities = citiesList.filter(c => STATE_CITY_MAP[foundState].includes(c));
-        setSelectedCities(validCities);
-      }
-    }
-  }, [vendor]);
+  const [form, setForm] = useState({
+    name: '', business_name: '', category: '', business_type: '', phone: '', experience: '', description: '',
+  });
+  const [cities, setCities] = useState([]);
+  const [details, setDetails] = useState({});
+  const [files, setFiles] = useState({});
+  const [selfie, setSelfie] = useState(null);
+  const [cameraOn, setCameraOn] = useState(false);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const hydrated = useRef(false);
 
-  // Vendor data can arrive asynchronously (e.g. after a page refresh, before
-  // VendorContext finishes fetching /api/auth/me). Backfill any still-empty
-  // fields once it lands, without clobbering anything the user has typed.
-  const backfilledFromVendor = useRef(false);
+  // Category definitions (fields, prices) come from the server so the form always matches the API.
   useEffect(() => {
-    try {
-      const draftRaw = sessionStorage.getItem('vendorOnboardingDraft');
-      if (draftRaw) {
-        const d = JSON.parse(draftRaw);
-        setFormData((prev) => ({
-          ...prev,
-          name: d.name || prev.name,
-          business_name: d.businessName || prev.business_name,
-          category: d.category || prev.category,
-          phone: d.phone || prev.phone,
-          email: d.email || prev.email,
-          city: d.city || prev.city,
-          experience: d.experience || prev.experience,
-        }));
-      }
-    } catch { /* ignore */ }
+    api.get('/catalog/categories')
+      .then(({ data }) => setCategories(data.categories || []))
+      .catch(() => setCategories(CATEGORIES.map((label) => ({ slug: label, label, sections: [], description: '' }))));
   }, []);
 
+  // Prefill from signup, a previous draft, or the saved profile — once.
   useEffect(() => {
-    if (vendor && !backfilledFromVendor.current) {
-      setFormData(prev => ({
-        ...prev,
-        name: prev.name || vendor.name || '',
-        business_name: prev.business_name || vendor.business_name || '',
-        category: prev.category || vendor.category || '',
-        business_type: prev.business_type || vendor.business_type || '',
-        phone: prev.phone || vendor.phone || '',
-        email: prev.email || vendor.email || '',
-        city: prev.city || vendor.city || '',
-        experience: prev.experience || vendor.experience || '',
-        description: prev.description || vendor.description || '',
-      }));
-      backfilledFromVendor.current = true;
-    }
+    if (!vendor || hydrated.current) return;
+    hydrated.current = true;
+    let draft = {};
+    try { draft = JSON.parse(sessionStorage.getItem('vendorOnboardingDraft') || '{}'); } catch { /* ignore */ }
+    setForm({
+      name: vendor.name || draft.name || '',
+      business_name: vendor.business_name || draft.businessName || '',
+      category: vendor.category || draft.category || '',
+      business_type: vendor.business_type || '',
+      phone: vendor.phone || draft.phone || '',
+      experience: vendor.experience ? String(vendor.experience) : (draft.experience || ''),
+      description: vendor.description || '',
+    });
+    const savedCities = String(vendor.city || draft.city || '').split(',').map((c) => c.trim()).filter(Boolean);
+    setCities(savedCities);
+    if (vendor.category_details) setDetails(vendor.category_details);
   }, [vendor]);
 
-  // Form State
-  const [formData, setFormData] = useState({
-    name: vendor?.name || '',
-    business_name: vendor?.business_name || '',
-    category: vendor?.category || '',
-    business_type: vendor?.business_type || '',
-    phone: vendor?.phone || '',
-    email: vendor?.email || '',
-    city: vendor?.city || '',
-    experience: vendor?.experience || '',
-    description: vendor?.description || ''
-  });
+  useEffect(() => () => streamRef.current?.getTracks().forEach((t) => t.stop()), []);
 
-  const [errors, setErrors] = useState({});
-  const [touched, setTouched] = useState({});
+  const schema = useMemo(
+    () => categories.find((c) => c.label === form.category) || null,
+    [categories, form.category]
+  );
+  // Onboarding asks only for what customers need first; the rest lives in Listing & Booking Rules.
+  const offeringFields = useMemo(
+    () => (schema?.sections || []).flatMap((s) => s.fields).filter((f) => f.required),
+    [schema]
+  );
 
-  const validateField = (name, value) => {
-    let err = '';
-    if (name === 'name') {
-      if (!value) err = 'Full Name is required';
-      else if (value.trim().length < 3) err = 'Name must be at least 3 characters';
-      else if (!/^[a-zA-Z\s]+$/.test(value)) err = 'Only letters and spaces allowed';
+  const errors = useMemo(() => {
+    const e = {};
+    if (form.name.trim().length < 3) e.name = 'Enter your full name.';
+    if (form.business_name.trim().length < 2) e.business_name = 'Enter your business name.';
+    if (!form.category) e.category = 'Choose what your business does.';
+    if (!form.business_type) e.business_type = 'Choose a business type.';
+    if (!/^[6-9]\d{9}$/.test(form.phone)) e.phone = 'Enter a 10-digit mobile number.';
+    if (form.experience === '' || Number(form.experience) < 0 || Number(form.experience) > 80) e.experience = 'Enter years of experience (0 if new).';
+    if (cities.length === 0) e.cities = 'Add at least one city.';
+    for (const f of offeringFields) {
+      const v = details[f.key];
+      if (v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)) e[`d_${f.key}`] = true;
     }
-    if (name === 'business_name') {
-      if (!value) err = 'Business Name is required';
-      else if (value.trim().length < 2) err = 'Business Name must be at least 2 characters';
-    }
-    if (name === 'category') {
-      if (!value) err = 'Please select a business category';
-    }
-    if (name === 'business_type') {
-      if (!value) err = 'Please select a business type';
-    }
-    if (name === 'phone') {
-      if (!value) err = 'Phone is required';
-      else if (!/^\d{10}$/.test(value)) err = 'Must be exactly 10 digits';
-    }
-    if (name === 'city') {
-      if (!value || value.trim().length === 0) err = 'Please select at least one city';
-    }
-    if (name === 'experience') {
-      if (value === '') err = 'Experience is required';
-      else if (parseInt(value) < 0) err = 'Experience cannot be negative';
-    }
-    setErrors(prev => ({ ...prev, [name]: err }));
-    return !err;
-  };
+    return e;
+  }, [form, cities, details, offeringFields]);
 
-  const [files, setFiles] = useState({
-    aadhaar: null,
-    pan: null,
-    businessPhoto: null,
-    businessProof: null,
-    itr: null
-  });
-  
-  const [previews, setPreviews] = useState({
-    aadhaar: null,
-    pan: null,
-    businessPhoto: null,
-    businessProof: null,
-    itr: null
-  });
+  const stepValid = [
+    !['name', 'business_name', 'category', 'business_type', 'phone', 'experience'].some((k) => errors[k]),
+    !errors.cities,
+    !Object.keys(errors).some((k) => k.startsWith('d_')),
+    true,
+    true,
+  ];
 
-  // Camera State
-  const [showCamera, setShowCamera] = useState(false);
-  const [selfie, setSelfie] = useState(null);
-  const [cameraStream, setCameraStream] = useState(null);
-  const videoRef = useRef(null);
-  const canvasRef = useRef(null);
+  const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    let cleanedValue = value;
+  const cityMatches = useMemo(() => {
+    const q = cityQuery.trim().toLowerCase();
+    return CITIES.filter((c) => !cities.includes(c) && (!q || c.toLowerCase().includes(q))).slice(0, q ? 12 : 10);
+  }, [cityQuery, cities]);
+  const customCity = cityQuery.trim().length >= 3
+    && !CITIES.some((c) => c.toLowerCase() === cityQuery.trim().toLowerCase())
+    && !cities.some((c) => c.toLowerCase() === cityQuery.trim().toLowerCase());
+  const addCity = (c) => { setCities((list) => [...list, c]); setCityQuery(''); };
 
-    if (name === 'phone') {
-      cleanedValue = value.replace(/\D/g, '').slice(0, 10);
-    } else if (name === 'name') {
-      cleanedValue = value.replace(/[^a-zA-Z\s]/g, '');
-    } else if (name === 'experience') {
-      cleanedValue = value.replace(/\D/g, '');
+  const pickFile = (key, file) => {
+    if (!file) return;
+    if (file.size > MAX_FILE_MB * 1024 * 1024) {
+      setNotice({ type: 'error', text: `${file.name} is larger than ${MAX_FILE_MB} MB. Please choose a smaller file.` });
+      return;
     }
-
-    setFormData(prev => ({ ...prev, [name]: cleanedValue }));
-
-    if (touched[name]) {
-      validateField(name, cleanedValue);
-    }
-  };
-
-  const handleBlur = (name) => {
-    setTouched(prev => ({ ...prev, [name]: true }));
-    validateField(name, formData[name]);
-  };
-
-  const handleStateChange = (stateName) => {
-    setSelectedState(stateName);
-    setSelectedCities([]);
-    setFormData(prev => ({ ...prev, city: '' }));
-    setErrors(prev => ({ ...prev, city: 'Please select at least one city' }));
-  };
-
-  const handleCityToggle = (cityName) => {
-    let newCities = [];
-    if (selectedCities.includes(cityName)) {
-      newCities = selectedCities.filter(c => c !== cityName);
-    } else {
-      newCities = [...selectedCities, cityName];
-    }
-    setSelectedCities(newCities);
-    const joined = newCities.join(', ');
-    setFormData(prev => ({ ...prev, city: joined }));
-    validateField('city', joined);
-  };
-
-  const handleFileChange = (e, type) => {
-    const file = e.target.files[0];
-    if (file) {
-      setFiles(prev => ({ ...prev, [type]: file }));
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPreviews(prev => ({ ...prev, [type]: reader.result }));
-      };
-      reader.readAsDataURL(file);
-    }
+    setNotice(null);
+    setFiles((f) => ({ ...f, [key]: file }));
   };
 
   const startCamera = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ 
-        video: { facingMode: 'user' }, 
-        audio: false 
-      });
-      setCameraStream(stream);
-      if (videoRef.current) videoRef.current.srcObject = stream;
-      setShowCamera(true);
-    } catch (err) {
-      setError('Please allow camera access to take a selfie.');
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+      streamRef.current = stream;
+      setCameraOn(true);
+      requestAnimationFrame(() => { if (videoRef.current) videoRef.current.srcObject = stream; });
+    } catch {
+      setNotice({ type: 'error', text: 'Allow camera access in your browser to take a selfie, or skip this for now.' });
     }
   };
-
   const stopCamera = () => {
-    if (cameraStream) {
-      cameraStream.getTracks().forEach(track => track.stop());
-      setCameraStream(null);
-    }
-    setShowCamera(false);
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setCameraOn(false);
   };
-
   const takeSelfie = () => {
-    if (videoRef.current && canvasRef.current) {
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg');
-      setSelfie(dataUrl);
-      stopCamera();
-    }
+    const video = videoRef.current;
+    if (!video) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    canvas.toBlob((blob) => { setSelfie({ blob, url: URL.createObjectURL(blob) }); stopCamera(); }, 'image/jpeg', 0.9);
   };
 
-  const REQUIRED_CORE_FIELDS = ['business_name', 'category', 'business_type', 'phone', 'city'];
-
-  const hasRequiredCoreFields = () => {
-    return formData.business_name.trim().length >= 2 &&
-           !!formData.category &&
-           !!formData.business_type &&
-           /^\d{10}$/.test(formData.phone) &&
-           formData.city.trim().length > 0 &&
-           !!formData.email;
-  };
-
-  // mode: 'draft' (save progress, stay in onboarding), 'final' (submit full wizard),
-  // 'skip' (minimal fields only, marks onboarding complete right away)
-  const handleSubmit = async (mode = 'final') => {
-    if (mode === 'skip' || mode === 'final') {
-      const coreValid = REQUIRED_CORE_FIELDS.every(f => validateField(f, formData[f]));
-      setTouched(prev => ({
-        ...prev,
-        business_name: true,
-        category: true,
-        business_type: true,
-        phone: true,
-        city: true,
-      }));
-      if (!coreValid || !formData.email) {
-        setError('Please fill business name, category, type, phone, and location. Email comes from signup.');
-        return;
-      }
-    }
-
-    setLoading(true);
-    setError(null);
-    setSuccessMessage(null);
-
-    const data = new FormData();
-
-    if (mode === 'skip') {
-      data.append('business_name', formData.business_name);
-      data.append('category', formData.category);
-      data.append('business_type', formData.business_type);
-      data.append('phone', formData.phone);
-      data.append('city', formData.city);
-      if (formData.name) data.append('name', formData.name);
-      data.append('onboarding_completed', true);
-    } else {
-      // Appending text fields
-      Object.keys(formData).forEach(key => data.append(key, formData[key]));
-
-      // Append draft / final completion status
-      data.append('onboarding_completed', mode === 'final');
-
-      // Appending files
-      if (files.aadhaar) data.append('aadhaar', files.aadhaar);
-      if (files.pan) data.append('pan', files.pan);
-      if (files.businessPhoto) data.append('businessPhoto', files.businessPhoto);
-      if (files.businessProof) data.append('businessProof', files.businessProof);
-      if (files.itr) data.append('itr', files.itr);
-
-      if (selfie) {
-        const res = await fetch(selfie);
-        const blob = await res.blob();
-        data.append('selfie', blob, 'selfie.jpg');
-      }
-    }
-
+  /** Save everything. `complete` finishes onboarding; otherwise it is kept as a draft. */
+  const save = async (complete) => {
+    setBusy(true);
+    setNotice(null);
     try {
-      const response = await fetch('http://localhost:5000/api/vendors/complete-onboarding', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: data
-      });
+      const body = new FormData();
+      Object.entries(form).forEach(([k, v]) => body.append(k, v));
+      body.append('city', cities.join(', '));
+      body.append('onboarding_completed', 'false');
+      Object.entries(files).forEach(([k, f]) => body.append(k, f));
+      if (selfie) body.append('selfie', selfie.blob, 'selfie.jpg');
 
-      const result = await response.json();
-      if (response.ok) {
-        // Ensure result.vendor is valid before spreading
-        const vendorUpdate = result.vendor || {};
-        if (mode === 'draft') {
-          updateVendorProfile({ onboarding_completed: false, ...vendorUpdate });
-          setSuccessMessage('Progress saved successfully as a draft!');
-          setTimeout(() => setSuccessMessage(null), 4000);
-        } else {
-          updateVendorProfile({ onboarding_completed: true, ...vendorUpdate });
-          sessionStorage.removeItem('vendorOnboardingDraft');
-          navigate('/portal/dashboard');
-        }
+      // 1) profile + documents as a draft, 2) category details, 3) mark complete.
+      let { data } = await api.post('/vendors/complete-onboarding', body);
+      if (schema && Object.keys(details).length) {
+        await api.put('/vendors/me/listing', { details });
+      }
+      if (complete) {
+        const done = new FormData();
+        done.append('onboarding_completed', 'true');
+        ({ data } = await api.post('/vendors/complete-onboarding', done));
+      }
+
+      setFiles({});
+      updateVendorProfile({ ...(data.vendor || {}), category_details: details, onboarding_completed: complete });
+      if (complete) {
+        sessionStorage.removeItem('vendorOnboardingDraft');
+        navigate('/portal/dashboard');
       } else {
-        // Detailed error extraction
-        const errorMsg = result.error?.message || result.error || result.message || 'Server error occurred during onboarding.';
-        setError(typeof errorMsg === 'string' ? errorMsg : 'Onboarding failed. Please check your data and try again.');
-        console.error('Onboarding submission error:', result);
+        setNotice({ type: 'success', text: 'Saved. You can close this page and continue later.' });
       }
     } catch (err) {
-      console.error('Onboarding connection error:', err);
-      setError('Connection failed. Please ensure the server is running and try again.');
+      setNotice({ type: 'error', text: apiError(err, 'Could not save. Please try again.') });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
-
   };
 
-  const steps = [
-    { id: 1, title: 'Profile' },
-    { id: 2, title: 'KYC' },
-    { id: 3, title: 'Business' },
-    { id: 4, title: 'Identity' },
-    { id: 5, title: 'Finish' },
-  ];
-
-  const canContinue = () => {
-    if (currentStep === 1) {
-      return hasRequiredCoreFields();
-    }
-    return true;
+  const next = () => {
+    if (!stepValid[step]) { setShowErrors(true); return; }
+    setShowErrors(false);
+    setNotice(null);
+    setStep((s) => Math.min(s + 1, STEPS.length - 1));
+    window.scrollTo({ top: 0 });
   };
+  const back = () => { setShowErrors(false); setNotice(null); setStep((s) => Math.max(s - 1, 0)); };
+  const err = (key) => (showErrors ? errors[key] : undefined);
 
-  const canSkip = () => hasRequiredCoreFields();
+  const docsReady = DOCS.filter((d) => files[d.key] || vendor?.[d.existing]).length + (selfie || vendor?.selfie_url ? 1 : 0);
 
   return (
-    <div className="min-h-screen bg-[#FFF5F1] py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <div className="mb-12">
-          <p className="text-[#FF5C35] font-black uppercase tracking-[0.3em] text-[10px] mb-2">Onboarding Process</p>
-          <div className="flex justify-between items-end">
-            <h1 className="text-4xl font-black text-[#5C2D1F] tracking-tight">
-              {currentStep === 1 ? 'Create Your Partner Profile' : 
-               currentStep === 2 ? 'Upload KYC Documents' :
-               currentStep === 3 ? 'Business Verification' :
-               currentStep === 4 ? 'Identity Check' : 'Final Review'}
-            </h1>
-            <div className="text-2xl font-black text-[#5C2D1F]/30">
-              <span className="text-[#5C2D1F]">{currentStep}</span> / 5
+    <div className="min-h-screen bg-[#FFF8F3]">
+      <header className="bg-white border-b border-gray-100">
+        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 bg-gradient-to-br from-brand-orange to-brand-yellow rounded-lg flex items-center justify-center">
+              <Sparkles className="w-4 h-4 text-white" />
             </div>
+            <span className="text-sm font-bold text-brand-brown">Infiesta for Vendors</span>
           </div>
-          {/* Progress Bar */}
-          <div className="mt-6 h-2 w-full bg-[#5C2D1F]/5 rounded-full overflow-hidden">
-            <motion.div 
-              initial={{ width: 0 }}
-              animate={{ width: `${(currentStep / 5) * 100}%` }}
-              className="h-full bg-gradient-to-r from-[#FF5C35] to-[#FF8E6E] rounded-full"
-            />
-          </div>
+          <button type="button" onClick={() => { logout(); navigate('/'); }} className="text-xs font-semibold text-gray-400 hover:text-brand-brown">
+            Sign out
+          </button>
+        </div>
+      </header>
+
+      <main className="max-w-3xl mx-auto px-4 py-6 pb-32">
+        {/* Progress */}
+        <ol className="flex items-center gap-1.5 mb-6" aria-label="Setup progress">
+          {STEPS.map((s, i) => (
+            <li key={s.id} className="flex-1">
+              <div className={`h-1.5 rounded-full ${i <= step ? 'bg-brand-orange' : 'bg-brand-orange/15'}`} />
+              <span className={`hidden sm:block mt-1.5 text-[11px] font-semibold ${i === step ? 'text-brand-brown' : 'text-gray-400'}`}>
+                {s.title}
+              </span>
+            </li>
+          ))}
+        </ol>
+
+        <div className="mb-5">
+          <p className="text-xs font-bold text-brand-orange">Step {step + 1} of {STEPS.length}</p>
+          <h1 className="text-2xl font-bold text-brand-brown mt-0.5">{STEPS[step].title}</h1>
+          <p className="text-sm text-gray-500 mt-1">{STEPS[step].hint}</p>
         </div>
 
-        {/* Content Card */}
-        <div className="bg-white rounded-[2.5rem] shadow-2xl shadow-[#FF5C35]/5 border border-[#5C2D1F]/5 p-8 sm:p-12 relative overflow-hidden">
-          {error && (
-            <div className="mb-8 p-4 bg-red-50 border border-red-100 rounded-2xl flex items-center gap-3 text-red-600 font-bold text-sm">
-              <AlertCircle size={20} /> {error}
-            </div>
-          )}
-          {successMessage && (
-            <div className="mb-8 p-4 bg-emerald-50 border border-emerald-100 rounded-2xl flex items-center gap-3 text-emerald-600 font-bold text-sm">
-              <CheckCircle2 size={20} /> {successMessage}
-            </div>
-          )}
+        {notice && (
+          <div role="status" className={`mb-4 flex items-start gap-2 px-4 py-3 rounded-xl text-sm font-medium ${
+            notice.type === 'error' ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'
+          }`}>
+            {notice.type === 'error' ? <AlertCircle size={16} className="mt-0.5 shrink-0" /> : <CheckCircle2 size={16} className="mt-0.5 shrink-0" />}
+            {notice.text}
+          </div>
+        )}
 
-          <AnimatePresence mode="wait">
-            {currentStep === 1 && (
-              <motion.div 
-                key="step1"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="grid grid-cols-1 md:grid-cols-2 gap-8"
-              >
-                <InputField 
-                  icon={<User size={20} />} 
-                  label="Full Name" 
-                  placeholder="e.g. Rajesh Sharma" 
-                  name="name"
-                  value={formData.name}
-                  onChange={handleInputChange}
-                  onBlur={() => handleBlur('name')}
-                  error={errors.name}
-                />
-                <InputField
-                  icon={<Building2 size={20} />}
-                  label="Business Name"
-                  placeholder="e.g. Royal Caterers"
-                  name="business_name"
-                  value={formData.business_name}
-                  onChange={handleInputChange}
-                  onBlur={() => handleBlur('business_name')}
-                  error={errors.business_name}
-                />
-                <SelectField
-                  icon={<Briefcase size={20} />}
-                  label="Business Category"
-                  name="category"
-                  value={formData.category}
-                  onChange={handleInputChange}
-                  onBlur={() => handleBlur('category')}
-                  error={errors.category}
-                  placeholder="Select a category"
-                  options={CATEGORIES}
-                />
-                <SelectField
-                  icon={<ShieldCheck size={20} />}
-                  label="Business Type"
-                  name="business_type"
-                  value={formData.business_type}
-                  onChange={handleInputChange}
-                  onBlur={() => handleBlur('business_type')}
-                  error={errors.business_type}
-                  placeholder="Select business type"
-                  options={BUSINESS_TYPES}
-                />
-                <InputField
-                  icon={<Phone size={20} />}
-                  label="Phone Number" 
-                  placeholder="+91 98765 43210" 
-                  name="phone"
-                  value={formData.phone}
-                  onChange={handleInputChange}
-                  onBlur={() => handleBlur('phone')}
-                  error={errors.phone}
-                />
-                <InputField 
-                  icon={<Mail size={20} />} 
-                  label="Email Address (from signup)" 
-                  placeholder="rajesh@example.com" 
-                  name="email"
-                  type="email"
-                  value={formData.email}
-                  onChange={handleInputChange}
-                  disabled
-                />
-                <div className="md:col-span-2 space-y-6 bg-[#F8F7F5]/50 p-6 rounded-[2rem] border border-[#5C2D1F]/5 text-left">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* State Selector */}
-                    <div className="space-y-3 relative">
-                      <label className="text-[10px] font-black uppercase tracking-[0.2em] text-[#5C2D1F]/40 ml-4 flex items-center gap-2">
-                        <MapPin size={20} /> Operational State
-                      </label>
-                      <select 
-                        value={selectedState}
-                        onChange={(e) => handleStateChange(e.target.value)}
-                        className="w-full bg-[#F8F7F5] border-2 border-transparent focus:border-[#FF5C35]/20 focus:bg-white rounded-[1.5rem] px-6 py-5 text-[#5C2D1F] font-bold outline-none transition-all cursor-pointer"
+        <div className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 space-y-5">
+          {step === 0 && (
+            <>
+              <fieldset>
+                <legend className="text-xs font-semibold text-gray-600 mb-2">
+                  What does your business do? <span className="text-brand-orange">*</span>
+                </legend>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {categories.map((c) => {
+                    const Icon = CATEGORY_ICONS[c.slug] || Store;
+                    const on = form.category === c.label;
+                    return (
+                      <button
+                        key={c.slug} type="button" aria-pressed={on}
+                        onClick={() => { set('category', c.label); if (!on) setDetails({}); }}
+                        className={`flex items-center gap-2 p-3 rounded-xl border-2 text-left transition ${
+                          on ? 'border-brand-orange bg-brand-orange/5' : 'border-gray-100 hover:border-gray-200'
+                        }`}
                       >
-                        <option value="">Select State</option>
-                        {Object.keys(STATE_CITY_MAP).map(st => (
-                          <option key={st} value={st}>{st}</option>
-                        ))}
-                      </select>
-                    </div>
+                        <Icon size={18} className={on ? 'text-brand-orange' : 'text-gray-400'} />
+                        <span className="text-xs font-semibold text-brand-brown leading-tight">{c.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {err('category') && <p className="mt-1.5 text-[11px] font-medium text-red-600">{errors.category}</p>}
+              </fieldset>
 
-                    {/* Quick Metro Suggestions */}
-                    <div className="space-y-3">
-                      <label className="text-[10px] font-black uppercase tracking-[0.2em] text-[#5C2D1F]/40 ml-4">
-                        Quick Metro Suggestions
-                      </label>
-                      <div className="flex flex-wrap gap-2 pt-2">
-                        {METRO_SUGGESTIONS.map(s => {
-                          const isSelected = selectedCities.includes(s.city) && selectedState === s.state;
-                          return (
-                            <button
-                              type="button"
-                              key={s.city}
-                              onClick={() => {
-                                if (selectedState !== s.state) {
-                                  setSelectedState(s.state);
-                                  setSelectedCities([s.city]);
-                                  setFormData(prev => ({ ...prev, city: s.city }));
-                                } else {
-                                  handleCityToggle(s.city);
-                                }
-                              }}
-                              className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border ${
-                                isSelected 
-                                  ? 'bg-[#FF5C35] border-[#FF5C35] text-white shadow-lg shadow-[#FF5C35]/20' 
-                                  : 'bg-white border-[#5C2D1F]/10 text-[#5C2D1F]/50 hover:border-[#FF5C35]/30 hover:text-[#FF5C35]'
-                              }`}
-                            >
-                              {s.city}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <TextField id="ob-biz" label="Business name" required error={err('business_name')}>
+                  <input id="ob-biz" className={inputCls} value={form.business_name} placeholder="e.g. Royal Caterers"
+                    onChange={(e) => set('business_name', e.target.value.slice(0, 120))} />
+                </TextField>
+                <TextField id="ob-name" label="Your full name" required error={err('name')}>
+                  <input id="ob-name" className={inputCls} value={form.name} placeholder="e.g. Rajesh Sharma" autoComplete="name"
+                    onChange={(e) => set('name', e.target.value.slice(0, 80))} />
+                </TextField>
+                <TextField id="ob-phone" label="Mobile number" required error={err('phone')} hint="Customers reach you here after you unlock their lead.">
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-gray-400">+91</span>
+                    <input id="ob-phone" className={`${inputCls} pl-12`} inputMode="numeric" autoComplete="tel-national" value={form.phone}
+                      onChange={(e) => set('phone', e.target.value.replace(/\D/g, '').slice(0, 10))} />
                   </div>
+                </TextField>
+                <TextField id="ob-type" label="Business type" required error={err('business_type')}>
+                  <select id="ob-type" className={inputCls} value={form.business_type} onChange={(e) => set('business_type', e.target.value)}>
+                    <option value="">Select…</option>
+                    {BUSINESS_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </TextField>
+                <TextField id="ob-exp" label="Years in business" required error={err('experience')}>
+                  <input id="ob-exp" className={inputCls} inputMode="numeric" value={form.experience} placeholder="e.g. 5"
+                    onChange={(e) => set('experience', e.target.value.replace(/\D/g, '').slice(0, 2))} />
+                </TextField>
+              </div>
+              <TextField id="ob-desc" label="About your business" hint={`${form.description.length}/600 · A few lines customers will read on your profile.`}>
+                <textarea id="ob-desc" rows={3} value={form.description}
+                  onChange={(e) => set('description', e.target.value.slice(0, 600))}
+                  placeholder="What you are known for, the kind of events you do, what makes you different."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm text-brand-brown placeholder:text-gray-300 focus:outline-none focus:border-brand-orange focus:ring-2 focus:ring-brand-orange/15" />
+              </TextField>
+            </>
+          )}
 
-                  {/* Multiple City Selector Pills */}
-                  {selectedState && (
-                    <div className="space-y-3 pt-2">
-                      <label className="text-[10px] font-black uppercase tracking-[0.2em] text-[#5C2D1F]/40 ml-4">
-                        Select Operational Cities (Multiple Selection)
-                      </label>
-                      <div className="flex flex-wrap gap-3">
-                        {STATE_CITY_MAP[selectedState].map(cityName => {
-                          const isSelected = selectedCities.includes(cityName);
-                          return (
-                            <button
-                              type="button"
-                              key={cityName}
-                              onClick={() => handleCityToggle(cityName)}
-                              className={`px-5 py-3 rounded-full text-xs font-bold transition-all border-2 flex items-center gap-2 ${
-                                isSelected 
-                                  ? 'border-[#FF5C35] bg-[#FF5C35]/10 text-[#FF5C35] shadow-lg shadow-[#FF5C35]/5 scale-105' 
-                                  : 'border-[#5C2D1F]/10 bg-white text-[#5C2D1F]/70 hover:border-[#FF5C35]/30'
-                              }`}
-                            >
-                              {cityName}
-                              {isSelected && <CheckCircle2 size={14} />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                  {errors.city && (
-                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-red-500 ml-4 pt-2">
-                      {errors.city}
-                    </p>
-                  )}
+          {step === 1 && (
+            <>
+              {cities.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {cities.map((c) => (
+                    <span key={c} className="inline-flex items-center gap-1.5 pl-3 pr-1.5 h-8 rounded-full bg-brand-orange text-white text-xs font-semibold">
+                      {c}
+                      <button type="button" aria-label={`Remove ${c}`} onClick={() => setCities((l) => l.filter((x) => x !== c))}
+                        className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/30">
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
                 </div>
-                <InputField 
-                  icon={<Briefcase size={20} />} 
-                  label="Years of Experience" 
-                  placeholder="e.g. 5" 
-                  name="experience"
-                  type="number"
-                  value={formData.experience}
-                  onChange={handleInputChange}
-                  onBlur={() => handleBlur('experience')}
-                  error={errors.experience}
-                />
-                <div className="md:col-span-2 space-y-3">
-                  <label className="text-[10px] font-black uppercase tracking-[0.2em] text-[#5C2D1F]/40 ml-4 flex items-center gap-2">
-                    <FileText size={14} /> Brief Description
-                  </label>
-                  <textarea 
-                    name="description"
-                    value={formData.description}
-                    onChange={handleInputChange}
-                    placeholder="Tell us about your services and expertise..."
-                    className="w-full bg-[#F8F7F5] border-2 border-transparent focus:border-[#FF5C35]/20 focus:bg-white rounded-[1.5rem] p-5 text-[#5C2D1F] font-bold outline-none transition-all placeholder:text-[#5C2D1F]/20 h-32 resize-none"
-                  />
+              )}
+              <TextField id="ob-city" label="Add the cities you take bookings in" required error={err('cities')}
+                hint="The first city is shown as your base. Add every city you are willing to travel to.">
+                <div className="relative">
+                  <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input id="ob-city" className={`${inputCls} pl-10`} value={cityQuery} placeholder="Search a city or town"
+                    onChange={(e) => setCityQuery(e.target.value.replace(/[^a-zA-Z\s.-]/g, '').slice(0, 40))}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault();
+                      if (cityMatches[0] && cityQuery.trim()) addCity(cityMatches[0]);
+                      else if (customCity) addCity(cityQuery.trim());
+                    }} />
                 </div>
-              </motion.div>
-            )}
-
-            {currentStep === 2 && (
-              <motion.div 
-                key="step2"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="grid grid-cols-1 md:grid-cols-2 gap-8"
-              >
-                <div className="md:col-span-2 text-center mb-4">
-                  <h3 className="text-xl font-bold text-[#5C2D1F]">Identity Proof</h3>
-                  <p className="text-[#5C2D1F]/50">Upload clear images of your government-issued ID cards.</p>
-                </div>
-                <FileUploadBox 
-                  label="Aadhaar Card"
-                  id="aadhaar"
-                  preview={previews.aadhaar}
-                  onChange={(e) => handleFileChange(e, 'aadhaar')}
-                  icon={<FileText size={32} />}
-                />
-                <FileUploadBox 
-                  label="PAN Card"
-                  id="pan"
-                  preview={previews.pan}
-                  onChange={(e) => handleFileChange(e, 'pan')}
-                  icon={<FileText size={32} />}
-                />
-              </motion.div>
-            )}
-
-            {currentStep === 3 && (
-              <motion.div 
-                key="step3"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="grid grid-cols-1 md:grid-cols-2 gap-8"
-              >
-                <div className="md:col-span-2 text-center mb-4">
-                  <h3 className="text-xl font-bold text-[#5C2D1F]">Business Verification</h3>
-                  <p className="text-[#5C2D1F]/50">Prove your business legitimacy and showcase your professional presence.</p>
-                </div>
-                <FileUploadBox 
-                  label="Business Proof"
-                  id="businessProof"
-                  preview={ previews.businessProof }
-                  onChange={(e) => handleFileChange(e, 'businessProof')}
-                  icon={<ShieldCheck size={32} />}
-                  helper="License or Registration PDF/Image"
-                />
-                <FileUploadBox 
-                  label="Business Photo"
-                  id="businessPhoto"
-                  preview={ previews.businessPhoto}
-                  onChange={(e) => handleFileChange(e, 'businessPhoto')}
-                  icon={<ImageIcon size={32} />}
-                  helper="Workspace or team photo"
-                />
-                <div className="md:col-span-2">
-                  <FileUploadBox 
-                    label="Income Tax Return (ITR)"
-                    id="itr"
-                    preview={ previews.itr }
-                    onChange={(e) => handleFileChange(e, 'itr')}
-                    icon={<FileText size={32} />}
-                    helper="Current assessment year (PDF/Image)"
-                  />
-                </div>
-              </motion.div>
-            )}
-
-            {currentStep === 4 && (
-              <motion.div 
-                key="step4"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="flex flex-col items-center"
-              >
-                <div className="text-center mb-8">
-                  <h3 className="text-xl font-bold text-[#5C2D1F]">Live Verification</h3>
-                  <p className="text-[#5C2D1F]/50">Take a live selfie to complete the identity verification process.</p>
-                </div>
-                
-                {selfie ? (
-                  <div className="relative group">
-                    <img src={selfie} alt="Selfie" className="w-64 h-64 object-cover rounded-[3rem] border-8 border-white shadow-2xl" />
-                    <button onClick={() => setSelfie(null)} className="absolute -top-3 -right-3 w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center text-red-500 hover:scale-110 transition-transform">
-                      <X size={20} />
-                    </button>
-                    <div className="mt-6 flex items-center justify-center gap-2 text-emerald-500 font-black tracking-wide uppercase text-xs">
-                      <CheckCircle2 size={16} /> Verified Capture
-                    </div>
-                  </div>
-                ) : showCamera ? (
-                  <div className="relative w-full max-w-md aspect-square bg-[#5C2D1F] rounded-[3rem] overflow-hidden shadow-2xl">
-                    <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover scale-x-[-1]" />
-                    <div className="absolute inset-8 border-2 border-dashed border-white/30 rounded-full pointer-events-none" />
-                    <button 
-                      onClick={takeSelfie}
-                      className="absolute bottom-6 left-1/2 -translate-x-1/2 w-20 h-20 bg-white rounded-full flex items-center justify-center shadow-2xl hover:scale-110 active:scale-95 transition-all p-1"
-                    >
-                      <div className="w-full h-full border-4 border-[#5C2D1F] rounded-full" />
-                    </button>
-                  </div>
-                ) : (
-                  <button 
-                    onClick={startCamera}
-                    className="w-full max-w-sm aspect-square bg-[#F8F7F5] border-4 border-dashed border-[#5C2D1F]/10 rounded-[3rem] flex flex-col items-center justify-center gap-4 hover:border-[#FF5C35]/30 hover:bg-[#FF5C35]/5 group transition-all"
-                  >
-                    <div className="w-24 h-24 bg-white shadow-xl rounded-full flex items-center justify-center text-[#FF5C35] group-hover:scale-110 transition-transform">
-                      <Camera size={44} />
-                    </div>
-                    <span className="text-xl font-black text-[#5C2D1F]">Open Camera</span>
-                    <p className="text-[10px] text-[#5C2D1F]/30 font-black uppercase tracking-[0.2em]">Live check required</p>
+              </TextField>
+              <div className="flex flex-wrap gap-2">
+                {customCity && (
+                  <button type="button" onClick={() => addCity(cityQuery.trim().replace(/\b\w/g, (m) => m.toUpperCase()))}
+                    className="h-8 px-3 rounded-full border border-dashed border-brand-orange text-brand-orange text-xs font-semibold">
+                    + Add “{cityQuery.trim()}”
                   </button>
                 )}
-                <canvas ref={canvasRef} style={{ display: 'none' }} />
-              </motion.div>
-            )}
-
-            {currentStep === 5 && (
-              <motion.div 
-                key="step5"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="text-center py-8"
-              >
-                <div className="w-32 h-32 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-8 animate-bounce">
-                  <CheckCircle2 size={64} />
-                </div>
-                <h2 className="text-3xl font-black text-[#5C2D1F] tracking-tight mb-4">All Set!</h2>
-                <p className="text-[#5C2D1F]/60 font-medium max-w-md mx-auto mb-10">
-                  Great job! Your profile is ready for review. Once verified, you'll be visible to thousands of customers looking for services like yours.
-                </p>
-                <div className="bg-[#FFF5F1] p-6 rounded-3xl border border-[#FF5C35]/10 inline-block text-left mb-6">
-                  <h4 className="text-[#FF5C35] font-black uppercase tracking-widest text-[10px] mb-4">Quick Summary</h4>
-                  <div className="space-y-2">
-                    <SummaryItem label="Business" value={formData.business_name} />
-                    <SummaryItem label="Category" value={formData.category} />
-                    <SummaryItem label="Type" value={formData.business_type} />
-                    <SummaryItem label="Experience" value={`${formData.experience} Years`} />
-                    <SummaryItem label="Location" value={formData.city} />
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Navigation */}
-          <div className="mt-16 flex items-center justify-between border-t border-[#5C2D1F]/5 pt-8">
-            <button 
-              disabled={currentStep === 1 || loading}
-              onClick={() => setCurrentStep(prev => prev - 1)}
-              className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[#5C2D1F]/30 hover:text-[#FF5C35] transition-colors disabled:opacity-0"
-            >
-              <ArrowLeft size={16} /> Back
-            </button>
-            
-            {currentStep < 5 ? (
-              <div className="flex flex-wrap justify-end gap-3">
-                <button
-                  onClick={() => handleSubmit('skip')}
-                  disabled={loading || !canSkip()}
-                  title={!canSkip()
-                    ? 'Fill business name, category, type, phone, and location to skip. Email is from signup.'
-                    : 'Skip remaining steps. You can add documents later in Profile.'}
-                  className="bg-white text-[#5C2D1F]/60 border border-[#5C2D1F]/15 px-6 py-5 rounded-[1.25rem] font-black uppercase text-[10px] tracking-[0.3em] hover:text-[#FF5C35] hover:border-[#FF5C35]/30 disabled:opacity-40 flex items-center gap-2 transition-all"
-                >
-                  Skip remaining
-                </button>
-                <button
-                  onClick={() => handleSubmit('draft')}
-                  disabled={loading || (currentStep === 1 && !canContinue())}
-                  className="bg-[#FFF5F1] text-[#FF5C35] border border-[#FF5C35]/20 px-6 sm:px-8 py-5 rounded-[1.25rem] font-black uppercase text-[10px] tracking-[0.3em] hover:bg-[#FF5C35]/10 disabled:opacity-50 flex items-center gap-2 transition-all"
-                >
-                  {loading ? <Loader2 size={18} className="animate-spin" /> : 'Save as Draft'}
-                </button>
-                <button
-                  onClick={() => setCurrentStep(prev => prev + 1)}
-                  disabled={!canContinue()}
-                  className="bg-[#5C2D1F] text-white px-6 sm:px-10 py-5 rounded-[1.25rem] font-black uppercase text-[10px] tracking-[0.3em] shadow-2xl hover:bg-[#FF5C35] hover:-translate-y-1 active:translate-y-0 transition-all disabled:opacity-20 disabled:translate-y-0 flex items-center gap-2"
-                >
-                  Continue <ChevronRight size={18} />
-                </button>
+                {cityMatches.map((c) => (
+                  <button key={c} type="button" onClick={() => addCity(c)}
+                    className="h-8 px-3 rounded-full border border-gray-200 text-gray-600 text-xs font-semibold hover:border-brand-orange hover:text-brand-orange">
+                    {c}
+                  </button>
+                ))}
               </div>
+            </>
+          )}
+
+          {step === 2 && (
+            <>
+              <p className="text-sm text-gray-600 bg-brand-orange/5 border border-brand-orange/15 rounded-xl px-4 py-3">
+                Customers filter {form.category.toLowerCase()} by these details. Vendors who show their prices get
+                noticeably more enquiries. You can add packages, policies and more later.
+              </p>
+              {offeringFields.length === 0 ? (
+                <p className="text-sm text-gray-500">Nothing needed here for your category. Continue to the next step.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {offeringFields.map((f) => (
+                    <div key={f.key} className={`${['multiselect', 'text'].includes(f.type) ? 'sm:col-span-2' : ''} ${showErrors && errors[`d_${f.key}`] ? 'rounded-xl ring-2 ring-red-200 p-2 -m-2' : ''}`}>
+                      <Field field={f} value={details[f.key]} onChange={(v) => setDetails((d) => ({ ...d, [f.key]: v }))} />
+                    </div>
+                  ))}
+                </div>
+              )}
+              {showErrors && !stepValid[2] && (
+                <p className="text-[11px] font-medium text-red-600">Please fill the highlighted fields.</p>
+              )}
+            </>
+          )}
+
+          {step === 3 && (
+            <>
+              <div className="flex items-start gap-3 bg-emerald-50 rounded-xl px-4 py-3">
+                <ShieldCheck size={18} className="text-emerald-600 mt-0.5 shrink-0" />
+                <p className="text-sm text-emerald-800">
+                  Verified vendors get a badge and rank higher in search. Your documents are seen only by our
+                  verification team and are never shown to customers. You can skip this and upload later from your profile.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {DOCS.map((d) => {
+                  const file = files[d.key];
+                  const already = !!vendor?.[d.existing];
+                  return (
+                    <label key={d.key} htmlFor={`doc-${d.key}`}
+                      className={`flex items-center gap-3 p-3.5 rounded-xl border-2 border-dashed cursor-pointer transition ${
+                        file || already ? 'border-emerald-300 bg-emerald-50/50' : 'border-gray-200 hover:border-brand-orange/50'
+                      }`}>
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${file || already ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-400'}`}>
+                        {file || already ? <Check size={18} /> : file?.type === 'application/pdf' ? <FileText size={18} /> : <UploadCloud size={18} />}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-brand-brown">{d.label}</p>
+                        <p className="text-[11px] text-gray-500 truncate">
+                          {file ? file.name : already ? 'Uploaded — tap to replace' : d.help}
+                        </p>
+                      </div>
+                      <input id={`doc-${d.key}`} type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,application/pdf"
+                        onChange={(e) => pickFile(d.key, e.target.files?.[0])} />
+                    </label>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-xl border border-gray-100 p-4">
+                <p className="text-xs font-bold text-brand-brown">Live selfie</p>
+                <p className="text-[11px] text-gray-500 mb-3">Confirms the person on the ID is the one running this account.</p>
+                {cameraOn ? (
+                  <div className="space-y-3">
+                    <video ref={videoRef} autoPlay playsInline muted className="w-full max-w-xs aspect-square object-cover rounded-xl bg-black -scale-x-100" />
+                    <div className="flex gap-2">
+                      <button type="button" onClick={takeSelfie} className="h-10 px-4 rounded-lg bg-brand-orange text-white text-sm font-semibold">Take photo</button>
+                      <button type="button" onClick={stopCamera} className="h-10 px-4 rounded-lg border border-gray-200 text-sm font-semibold text-gray-600">Cancel</button>
+                    </div>
+                  </div>
+                ) : selfie ? (
+                  <div className="flex items-center gap-3">
+                    <img src={selfie.url} alt="Your selfie" className="w-20 h-20 rounded-xl object-cover" />
+                    <button type="button" onClick={() => { setSelfie(null); startCamera(); }} className="h-9 px-3 rounded-lg border border-gray-200 text-xs font-semibold text-gray-600">Retake</button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={startCamera} className="inline-flex items-center gap-2 h-10 px-4 rounded-lg border border-brand-orange text-brand-orange text-sm font-semibold">
+                    <Camera size={16} /> {vendor?.selfie_url ? 'Retake selfie' : 'Open camera'}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+
+          {step === 4 && (
+            <>
+              <dl className="divide-y divide-gray-100 text-sm">
+                {[
+                  ['Business', form.business_name],
+                  ['Category', form.category],
+                  ['Owner', form.name],
+                  ['Mobile', `+91 ${form.phone}`],
+                  ['Type', form.business_type],
+                  ['Experience', `${form.experience || 0} years`],
+                  ['Cities', cities.join(', ')],
+                  ...offeringFields.slice(0, 6).map((f) => {
+                    const v = details[f.key];
+                    return [f.label, Array.isArray(v) ? v.join(', ') : f.type === 'money' ? `₹${Number(v || 0).toLocaleString('en-IN')}` : String(v ?? '')];
+                  }),
+                  ['Verification', docsReady > 0 ? `${docsReady} of 5 documents added` : 'Skipped for now'],
+                ].map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4 py-2.5">
+                    <dt className="text-gray-500 shrink-0">{k}</dt>
+                    <dd className="font-semibold text-brand-brown text-right break-words min-w-0">{v || '—'}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="rounded-xl bg-brand-orange/5 border border-brand-orange/15 px-4 py-3">
+                <p className="text-sm font-bold text-brand-brown">What happens next</p>
+                <ul className="mt-1.5 space-y-1 text-xs text-gray-600 list-disc pl-4">
+                  <li>Your listing goes live and you start on a free 180-day Growth plan with 30 lead unlocks a month.</li>
+                  <li>Add 10 or more photos and your packages. Listings with photos get the most enquiries.</li>
+                  {docsReady > 0
+                    ? <li>We review your documents, usually within 2 working days, and email you the result.</li>
+                    : <li>Upload your documents from Profile any time to get the Verified badge.</li>}
+                </ul>
+              </div>
+            </>
+          )}
+        </div>
+      </main>
+
+      <footer className="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-gray-100">
+        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+          <button type="button" onClick={back} disabled={step === 0 || busy}
+            className="inline-flex items-center gap-1.5 h-11 px-3 rounded-xl text-sm font-semibold text-gray-500 disabled:opacity-30">
+            <ArrowLeft size={16} /> Back
+          </button>
+          <div className="flex items-center gap-2">
+            {step > 0 && step < 4 && (
+              <button type="button" onClick={() => save(false)} disabled={busy || !stepValid[0]}
+                className="h-11 px-4 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 disabled:opacity-50">
+                Save draft
+              </button>
+            )}
+            {step < 4 ? (
+              <button type="button" onClick={next} disabled={busy}
+                className="inline-flex items-center gap-1.5 h-11 px-5 rounded-xl bg-brand-orange text-white text-sm font-bold disabled:opacity-60">
+                {step === 3 && docsReady === 0 ? 'Skip for now' : 'Continue'} <ArrowRight size={16} />
+              </button>
             ) : (
-              <button
-                onClick={() => handleSubmit('final')}
-                disabled={loading}
-                className="bg-[#FF5C35] text-white px-12 py-5 rounded-[1.25rem] font-black uppercase text-[10px] tracking-[0.3em] shadow-2xl shadow-[#FF5C35]/30 hover:-translate-y-1 active:translate-y-0 active:scale-95 transition-all flex items-center gap-3"
-              >
-                {loading ? <Loader2 size={18} className="animate-spin" /> : 'Submit Profile'}
-                {!loading && <ShieldCheck size={18} />}
+              <button type="button" onClick={() => save(true)} disabled={busy || !stepValid.every(Boolean)}
+                className="inline-flex items-center gap-2 h-11 px-6 rounded-xl bg-brand-orange text-white text-sm font-bold disabled:opacity-60">
+                {busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} Go live
               </button>
             )}
           </div>
         </div>
-      </div>
+      </footer>
     </div>
   );
-};
-
-const InputField = ({ icon, label, placeholder, name, type = 'text', value, onChange, onBlur, error, disabled }) => (
-  <div className="space-y-3">
-    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-[#5C2D1F]/40 ml-4 flex items-center gap-2">
-      {icon} {label}
-    </label>
-    <input 
-      type={type}
-      name={name}
-      value={value}
-      onChange={onChange}
-      onBlur={onBlur}
-      disabled={disabled}
-      placeholder={placeholder}
-      className={`w-full bg-[#F8F7F5] border-2 focus:bg-white rounded-[1.5rem] px-6 py-5 text-[#5C2D1F] font-bold outline-none transition-all placeholder:text-[#5C2D1F]/20 ${
-        error ? 'border-red-500/50 bg-red-50/5' : 'border-transparent focus:border-[#FF5C35]/20'
-      } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
-    />
-    {error && (
-      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-red-500 ml-4">
-        {error}
-      </p>
-    )}
-  </div>
-);
-
-const SelectField = ({ icon, label, placeholder, name, value, onChange, onBlur, error, options }) => (
-  <div className="space-y-3">
-    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-[#5C2D1F]/40 ml-4 flex items-center gap-2">
-      {icon} {label}
-    </label>
-    <select
-      name={name}
-      value={value}
-      onChange={onChange}
-      onBlur={onBlur}
-      className={`w-full bg-[#F8F7F5] border-2 focus:bg-white rounded-[1.5rem] px-6 py-5 text-[#5C2D1F] font-bold outline-none transition-all cursor-pointer ${
-        error ? 'border-red-500/50 bg-red-50/5' : 'border-transparent focus:border-[#FF5C35]/20'
-      }`}
-    >
-      <option value="">{placeholder}</option>
-      {options.map(opt => (
-        <option key={opt} value={opt}>{opt}</option>
-      ))}
-    </select>
-    {error && (
-      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-red-500 ml-4">
-        {error}
-      </p>
-    )}
-  </div>
-);
-
-const FileUploadBox = ({ label, id, preview, onChange, icon, helper }) => (
-  <div className="space-y-4">
-    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-[#5C2D1F]/40 ml-4">{label}</label>
-    <div className={`relative h-56 rounded-[2.5rem] border-4 border-dashed transition-all duration-300 group overflow-hidden ${
-      preview ? 'border-emerald-500/20 bg-emerald-50/5' : 'border-[#5C2D1F]/5 bg-[#F8F7F5] hover:border-[#FF5C35]/20 hover:bg-[#FF5C35]/5'
-    }`}>
-      <input 
-        type="file" 
-        className="absolute inset-0 opacity-0 cursor-pointer z-10" 
-        onChange={onChange}
-        accept={id === 'businessProof' || id === 'itr' ? ".pdf,image/*" : "image/*"}
-      />
-      {preview ? (
-        <div className="w-full h-full p-3">
-          <div className="relative w-full h-full">
-            {(id === 'businessProof' || id === 'itr') && preview.startsWith('data:application/pdf') ? (
-              <div className="w-full h-full flex flex-col items-center justify-center bg-white rounded-[1.8rem] border border-emerald-100 text-emerald-600">
-                <FileText size={48} />
-                <span className="text-xs font-black uppercase tracking-widest mt-2">Document Attached</span>
-              </div>
-            ) : (
-              <img src={preview} alt="Preview" className="w-full h-full object-cover rounded-[1.8rem]" />
-            )}
-            <div className="absolute -top-1 -right-1 bg-emerald-500 text-white rounded-full p-1 shadow-lg">
-              <CheckCircle2 size={16} />
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="w-full h-full flex flex-col items-center justify-center text-center p-6">
-          <div className="w-16 h-16 bg-white shadow-xl rounded-2xl flex items-center justify-center text-[#5C2D1F]/20 group-hover:text-[#FF5C35] mb-4 transition-all group-hover:scale-110">
-            {icon}
-          </div>
-          <span className="text-sm font-black text-[#5C2D1F] mb-1">Click or Drag</span>
-          <p className="text-[9px] text-[#5C2D1F]/30 font-black uppercase tracking-widest">{helper || 'Supported: JPG, PNG'}</p>
-        </div>
-      )}
-    </div>
-  </div>
-);
-
-const SummaryItem = ({ label, value }) => (
-  <div className="flex items-center gap-3">
-    <div className="w-2 h-2 rounded-full bg-[#FF5C35]" />
-    <span className="text-[11px] font-bold text-[#5C2D1F]/40 uppercase tracking-widest">{label}:</span>
-    <span className="text-[11px] font-black text-[#5C2D1F] uppercase tracking-widest">{value || 'N/A'}</span>
-  </div>
-);
-
-export default OnboardingPage;
+}

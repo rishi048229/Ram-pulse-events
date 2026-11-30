@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, UserCircle, Package, CalendarCheck, MessageCircle,
   Wallet, BarChart3, Settings, ShieldCheck, LogOut, Sparkles, ChevronLeft,
-  Image as ImageIcon, Camera, Target, ClipboardList, Crown,
+  Image as ImageIcon, Camera, Target, ClipboardList, Crown, Bell,
 } from 'lucide-react';
+import api from '../../utils/api';
 import { useVendor } from '../VendorContext';
 
 const NAV_GROUPS = [
@@ -15,6 +16,7 @@ const NAV_GROUPS = [
       { name: 'Leads', path: '/portal/leads', icon: Target },
       { name: 'Bookings', path: '/portal/bookings', icon: CalendarCheck },
       { name: 'Messages', path: '/portal/messages', icon: MessageCircle },
+      { name: 'Notifications', path: '/portal/notifications', icon: Bell, badge: 'unread' },
     ],
   },
   {
@@ -48,6 +50,18 @@ export default function VendorSidebar({ collapsed, onToggle, mobileOpen = false,
   const navigate = useNavigate();
   const { vendor, logout } = useVendor();
   const compact = collapsed && !mobileOpen;
+  const [unread, setUnread] = useState(0);
+
+  // Unread notifications: checked on every page change and once a minute.
+  useEffect(() => {
+    let alive = true;
+    const check = () => api.get('/notifications/unread-count')
+      .then(({ data }) => { if (alive) setUnread(data.unread || 0); })
+      .catch(() => {});
+    check();
+    const timer = setInterval(check, 60000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [location.pathname]);
 
   const isActive = (path) => {
     if (path.includes('?')) {
@@ -153,6 +167,11 @@ export default function VendorSidebar({ collapsed, onToggle, mobileOpen = false,
                   >
                     <Icon size={18} className="min-w-[18px]" />
                     {!compact && <span className="truncate">{link.name}</span>}
+                    {link.badge === 'unread' && unread > 0 && (
+                      <span className={`ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-brand-orange text-white text-[10px] font-bold flex items-center justify-center ${compact ? 'absolute top-0.5 right-0.5' : ''}`}>
+                        {unread > 99 ? '99+' : unread}
+                      </span>
+                    )}
                   </Link>
                 );
               })}

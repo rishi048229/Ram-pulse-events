@@ -27,6 +27,8 @@ import ProfilePreview from './vendor/portal/ProfilePreview';
 import ListingDetails from './vendor/portal/ListingDetails';
 import LeadsPage from './vendor/portal/LeadsPage';
 import PlansPage from './vendor/portal/PlansPage';
+import NotificationsPage from './vendor/portal/NotificationsPage';
+import AdminApp from './admin/AdminApp';
 
 function App() {
   return (
@@ -52,12 +54,16 @@ function App() {
             <Route path="listing" element={<ListingDetails />} />
             <Route path="leads" element={<LeadsPage />} />
             <Route path="plans" element={<PlansPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="standards" element={<Standards />} />
             <Route path="settings" element={<Settings />} />
             <Route path="onboarding" element={<OnboardingPage />} />
             <Route path="profile-preview" element={<ProfilePreview />} />
           </Route>
+
+          {/* Platform admin (separate sign-in) */}
+          <Route path="/admin/*" element={<AdminApp />} />
 
           {/* Auth Route */}
           <Route path="/login" element={<AuthPage />} />

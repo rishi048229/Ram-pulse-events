@@ -9,7 +9,7 @@ const inputCls =
   'w-full h-10 px-3 rounded-lg border border-gray-200 bg-white text-sm text-brand-brown placeholder:text-gray-300 ' +
   'focus:outline-none focus:border-brand-orange focus:ring-2 focus:ring-brand-orange/15 transition';
 
-function Field({ field, value, onChange }) {
+export function Field({ field, value, onChange }) {
   const label = (
     <label className="flex items-center gap-1 text-xs font-semibold text-gray-600 mb-1.5" htmlFor={`f-${field.key}`}>
       {field.label}

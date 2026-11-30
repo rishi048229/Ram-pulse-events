@@ -12,6 +12,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { API_BASE } from '../../utils/api';
 import { useVendor } from '../VendorContext';
 
 const formatApiError = (err, fallback) => {
@@ -30,6 +31,8 @@ const AuthPage = () => {
   const initialTab = queryParams.get('tab') === 'register' ? false : true;
 
   const [isLogin, setIsLogin] = useState(initialTab);
+  // Proof from the server that the signup email passed OTP verification.
+  const emailProof = useRef('');
   const [loginMethod, setLoginMethod] = useState('password');
   const [showOtpInput, setShowOtpInput] = useState(false);
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
@@ -185,7 +188,7 @@ const AuthPage = () => {
     else setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:5000/api/auth/send-otp', {
+      const response = await fetch(`${API_BASE}/auth/send-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: formData.email }),
@@ -226,7 +229,7 @@ const AuthPage = () => {
     else setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:5000/api/auth/send-otp', {
+      const response = await fetch(`${API_BASE}/auth/send-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -299,7 +302,7 @@ const AuthPage = () => {
 
       setLoading(true);
       try {
-        const response = await fetch('http://localhost:5000/api/auth/login', {
+        const response = await fetch(`${API_BASE}/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: formData.email, password: formData.password }),
@@ -333,7 +336,7 @@ const AuthPage = () => {
 
       setLoading(true);
       try {
-        const response = await fetch('http://localhost:5000/api/auth/verify-otp', {
+        const response = await fetch(`${API_BASE}/auth/verify-otp`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: formData.email, otp: otpString }),
@@ -376,13 +379,14 @@ const AuthPage = () => {
 
         setLoading(true);
         try {
-          const response = await fetch('http://localhost:5000/api/auth/verify-otp', {
+          const response = await fetch(`${API_BASE}/auth/verify-otp`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email: formData.email, otp: otpString, isRegister: true }),
           });
           const data = await response.json();
           if (response.ok) {
+            emailProof.current = data.verificationToken || '';
             showToast('Email verified. Now create a password.', 'success');
             setShowOtpInput(false);
             setRegisterStep(3);
@@ -409,7 +413,7 @@ const AuthPage = () => {
 
         setLoading(true);
         try {
-          const response = await fetch('http://localhost:5000/api/auth/register', {
+          const response = await fetch(`${API_BASE}/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -418,6 +422,7 @@ const AuthPage = () => {
               phone: formData.phone,
               password: formData.password,
               role: 'vendor',
+              verification_token: emailProof.current,
             }),
           });
           const data = await response.json();

@@ -14,10 +14,10 @@ import {
 } from '../controllers/serviceController.js';
 import { authenticate, authorize } from '../middleware/authMiddleware.js';
 
-import multer from 'multer';
+import { uploadImages as upload, cleanupUploads } from '../middleware/upload.js';
 
 const router = Router();
-const upload = multer({ dest: 'uploads/' });
+router.use(cleanupUploads);
 
 // ========================
 // PUBLIC ROUTES

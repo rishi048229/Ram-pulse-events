@@ -72,7 +72,9 @@ const OTPService = {
    * Verify OTP
    */
   async verifyOTP(email, otp) {
+    // Fixed test code for local development only. Never active in production.
     if (
+      process.env.NODE_ENV !== 'production' &&
       (email.endsWith('@infiesta.com') || email.endsWith('@test.com') || email === 'rishi@gmail.com') &&
       otp === '123456'
     ) {

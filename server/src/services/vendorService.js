@@ -45,6 +45,19 @@ const VendorService = {
   },
 
   /**
+   * Put the vendor in the admin verification queue once identity documents exist.
+   * Re-submitting after a rejection queues them again.
+   */
+  async markVerificationSubmitted(vendorId) {
+    await pool.query(
+      `UPDATE vendors SET verification_status = 'pending', verification_submitted_at = now(), verification_note = NULL
+        WHERE id = $1 AND verification_status IN ('unsubmitted','rejected')
+          AND (aadhaar_url IS NOT NULL OR pan_card_url IS NOT NULL OR business_proof_url IS NOT NULL)`,
+      [vendorId]
+    );
+  },
+
+  /**
    * Keep category_slug in step with the category label. When a vendor switches category
    * the booking defaults for the new category apply and the listing must be re-checked.
    */
@@ -245,6 +258,20 @@ const VendorService = {
    * Upload media to Cloudinary and save references.
    */
   async uploadMedia(vendorId, file, mediaType = 'image') {
+    if (!file) throw httpError(400, 'Choose a file to upload.', 'VALIDATION');
+    const isVideo = mediaType === 'video';
+    const [ent, count] = await Promise.all([
+      PlanService.getEntitlements(vendorId),
+      pool.query(
+        `SELECT COUNT(*)::int AS n FROM media WHERE vendor_id = $1 AND (media_type = 'video') = $2`,
+        [vendorId, isVideo]
+      ),
+    ]);
+    const limit = isVideo ? ent.features.videos : ent.features.photos;
+    if (count.rows[0].n >= limit) {
+      throw httpError(402, `The ${ent.plan.name} plan allows ${limit} ${isVideo ? 'videos' : 'photos'}. Upgrade your plan or remove some to add more.`,
+        'PLAN_LIMIT_REACHED', { feature: isVideo ? 'videos' : 'photos', limit });
+    }
     try {
       const uploadOptions = {
         folder: `ram-pulse/vendors/${vendorId}`,
@@ -327,6 +354,7 @@ const VendorService = {
       }
     }
 
+    await this.markVerificationSubmitted(vendorId);
     logger.info(`Document uploaded for vendor ${vendorId}: ${documentType}`);
     return { ...result.rows[0], url: uploaded.secure_url };
   },
@@ -547,6 +575,7 @@ const VendorService = {
 
       // Calculate and update profile completion percentage
       await this.syncCategory(vendorId);
+      if (aadhaarUrl || panUrl || businessProofUrl || selfieUrl) await this.markVerificationSubmitted(vendorId);
       const finalVendorRes = await pool.query('SELECT * FROM vendors WHERE id = $1', [vendorId]);
       const percentage = this.calculateCompletionPercentage(finalVendorRes.rows[0]);
       await pool.query('UPDATE vendors SET profile_completed_percentage = $1 WHERE id = $2', [percentage, vendorId]);

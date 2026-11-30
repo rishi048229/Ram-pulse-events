@@ -13,6 +13,7 @@ const initializeDatabase = async () => {
 
     // Drop all tables
     await pool.query(`
+      DROP TABLE IF EXISTS admin_actions CASCADE;
       DROP TABLE IF EXISTS vendor_subscriptions CASCADE;
       DROP TABLE IF EXISTS platform_orders CASCADE;
       DROP TABLE IF EXISTS plans CASCADE;

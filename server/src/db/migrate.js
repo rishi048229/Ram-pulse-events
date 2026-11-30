@@ -5,10 +5,11 @@
  */
 import pool from '../config/database.js';
 import { statements as m004 } from './migrations/004_marketplace_foundations.js';
+import { statements as m005 } from './migrations/005_admin_and_notifications.js';
 import { PLANS } from '../config/plans.js';
 import { CATEGORY_SCHEMAS } from '../config/categorySchemas.js';
 
-const MIGRATIONS = [['004_marketplace_foundations', m004]];
+const MIGRATIONS = [['004_marketplace_foundations', m004], ['005_admin_and_notifications', m005]];
 
 export async function runMigrations(log = console.log) {
   for (const [name, statements] of MIGRATIONS) {

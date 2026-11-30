@@ -127,7 +127,7 @@ const ReviewService = {
         );
 
         await this.recalculate(b.vendor_id, client);
-        if (!held) await notify(client, b.vendor_user_id, 'New review', `You received a ${overall}-star review.`);
+        if (!held) await notify(client, b.vendor_user_id, 'New review', `You received a ${overall}-star review.`, { kind: 'review', link: '/portal/profile' });
         logger.info(`Review for booking ${booking_id}: ${held ? 'held' : 'published'} flags=${unique.join(',') || 'none'}`);
         return inserted.rows[0];
       });

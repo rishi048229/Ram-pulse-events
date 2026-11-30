@@ -50,7 +50,7 @@ const LeadService = {
       [vendor_id, customerId, event_type || null, event_date || null, parseInt(guest_count, 10) || null,
         Number(budget) || null, location || null, message ? String(message).slice(0, 1000) : null]
     );
-    await notify(pool, vendor.rows[0].user_id, 'New enquiry', `You have a new ${event_type || 'event'} enquiry.`);
+    await notify(pool, vendor.rows[0].user_id, 'New enquiry', `You have a new ${event_type || 'event'} enquiry.`, { kind: 'lead', link: '/portal/leads', email: true });
     return { ...lead.rows[0], duplicate: false };
   },
 

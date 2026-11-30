@@ -95,7 +95,7 @@ async function expireStale(client, vendorId, date) {
   );
   for (const row of res.rows) {
     await notify(client, row.customer_id, 'Request expired',
-      'The vendor did not respond in time, so your booking request has expired. You can request another date or vendor.');
+      'The vendor did not respond in time, so your booking request has expired. You can request another date or vendor.', { kind: 'booking', email: true });
   }
   return res.rows.length;
 }
@@ -111,7 +111,7 @@ async function waitlistOverflow(client, vendor, date) {
       );
       row.booking_status = 'waitlisted';
       await notify(client, row.customer_id, 'Date just got booked',
-        `${vendor.business_name} is now fully booked for your date. You are on the waitlist and will be notified if it opens up.`);
+        `${vendor.business_name} is now fully booked for your date. You are on the waitlist and will be notified if it opens up.`, { kind: 'booking', email: true });
     }
   }
 }
@@ -131,9 +131,9 @@ async function promoteWaitlist(client, vendor, date) {
       );
       row.booking_status = 'pending';
       await notify(client, row.customer_id, 'Your date opened up',
-        `${vendor.business_name} is available again for your date. Your request is back with the vendor.`);
+        `${vendor.business_name} is available again for your date. Your request is back with the vendor.`, { kind: 'booking', email: true });
       await notify(client, vendor.user_id, 'Waitlisted request is back',
-        'A cancelled date freed up and a waitlisted customer is waiting for your response.');
+        'A cancelled date freed up and a waitlisted customer is waiting for your response.', { kind: 'booking', link: '/portal/bookings', email: true });
     }
   }
 }
@@ -237,11 +237,11 @@ const BookingService = {
           await LeadService.unlockWithClient(client, vendor.id, lead.rows[0].id);
           await client.query(`UPDATE leads SET status = 'won' WHERE id = $1`, [lead.rows[0].id]);
           await waitlistOverflow(client, vendor, event_date);
-          await notify(client, vendor.user_id, 'New instant booking', `${booking.event_type} on ${event_date} was booked instantly.`);
-          await notify(client, customerId, 'Booking confirmed', `${vendor.business_name} is confirmed for ${event_date}.`);
+          await notify(client, vendor.user_id, 'New instant booking', `${booking.event_type} on ${event_date} was booked instantly.`, { kind: 'booking', link: '/portal/bookings', email: true });
+          await notify(client, customerId, 'Booking confirmed', `${vendor.business_name} is confirmed for ${event_date}.`, { kind: 'booking', email: true });
         } else if (status === 'pending') {
           await notify(client, vendor.user_id, 'New booking request',
-            `${booking.event_type} on ${event_date}. Respond within ${vendor.response_hours} hours.`);
+            `${booking.event_type} on ${event_date}. Respond within ${vendor.response_hours} hours.`, { kind: 'booking', link: '/portal/bookings', email: true });
         }
 
         logger.info(`Booking ${booking.id} created (${status}) by customer ${customerId} for vendor ${vendor.id} on ${event_date}`);
@@ -313,7 +313,7 @@ const BookingService = {
       );
       if (booking.lead_id) await client.query(`UPDATE leads SET status = 'won', updated_at = now() WHERE id = $1`, [booking.lead_id]);
       await waitlistOverflow(client, vendor, booking.event_date);
-      await notify(client, booking.customer_id, 'Booking confirmed', `${vendor.business_name} accepted your request for ${booking.event_date}.`);
+      await notify(client, booking.customer_id, 'Booking confirmed', `${vendor.business_name} accepted your request for ${booking.event_date}.`, { kind: 'booking', email: true });
       logger.info(`Booking ${bookingId} confirmed by vendor ${vendorId}`);
     });
   },
@@ -336,7 +336,7 @@ const BookingService = {
       }
       await promoteWaitlist(client, vendor, booking.event_date);
       await notify(client, booking.customer_id, 'Booking not available',
-        `${vendor.business_name} could not take your booking for ${booking.event_date}.`);
+        `${vendor.business_name} could not take your booking for ${booking.event_date}.`, { kind: 'booking', email: true });
       logger.info(`Booking ${bookingId} cancelled by vendor ${vendorId}`);
     });
   },
@@ -357,7 +357,7 @@ const BookingService = {
       );
       if (booking.source === 'platform') {
         await client.query(`UPDATE vendors SET completed_bookings = completed_bookings + 1 WHERE id = $1`, [vendorId]);
-        await notify(client, booking.customer_id, 'How was it?', `Rate your experience with ${vendor.business_name}.`);
+        await notify(client, booking.customer_id, 'How was it?', `Rate your experience with ${vendor.business_name}.`, { kind: 'booking', email: true });
       }
     });
   },
@@ -388,7 +388,7 @@ const BookingService = {
       );
       const vendor = await getVendor(client, found.vendor_id);
       await promoteWaitlist(client, vendor, found.event_date);
-      await notify(client, vendor.user_id, 'Booking cancelled by customer', `The booking for ${found.event_date} was cancelled.`);
+      await notify(client, vendor.user_id, 'Booking cancelled by customer', `The booking for ${found.event_date} was cancelled.`, { kind: 'booking', link: '/portal/bookings', email: true });
       return res.rows[0];
     });
   },

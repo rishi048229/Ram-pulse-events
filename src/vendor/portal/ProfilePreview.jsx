@@ -8,6 +8,7 @@ import {
   Edit2, Check, X, Users, Award, Clock
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE } from '../../utils/api';
 import { useVendor } from '../VendorContext';
 
 export default function ProfilePreview() {
@@ -66,7 +67,7 @@ export default function ProfilePreview() {
   const handleSave = async (section) => {
     try {
       setUploading(true);
-      const response = await fetch('http://localhost:5000/api/vendors/me/profile', {
+      const response = await fetch(`${API_BASE}/vendors/me/profile`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`,
@@ -100,7 +101,7 @@ export default function ProfilePreview() {
 
   const fetchAvailability = async () => {
     try {
-      const response = await fetch('http://localhost:5000/api/vendors/me/availability', {
+      const response = await fetch(`${API_BASE}/vendors/me/availability`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
         }
@@ -119,7 +120,7 @@ export default function ProfilePreview() {
     const isCurrentlyBlocked = availability.some(a => a.blocked_date.split('T')[0] === dateStr);
     
     try {
-      const response = await fetch('http://localhost:5000/api/vendors/me/availability', {
+      const response = await fetch(`${API_BASE}/vendors/me/availability`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`,
@@ -142,7 +143,7 @@ export default function ProfilePreview() {
 
   const fetchMedia = async () => {
     try {
-      const response = await fetch('http://localhost:5000/api/vendors/me/media', {
+      const response = await fetch(`${API_BASE}/vendors/me/media`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
         }
@@ -159,7 +160,7 @@ export default function ProfilePreview() {
   const fetchServices = async () => {
     try {
       // Assuming there's an endpoint to get vendor services
-      const response = await fetch(`http://localhost:5000/api/vendors/me/profile`, {
+      const response = await fetch(`${API_BASE}/vendors/me/profile`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
         }
@@ -184,7 +185,7 @@ export default function ProfilePreview() {
     formData.append('cover_photo', file);
 
     try {
-      const response = await fetch('http://localhost:5000/api/vendors/me/profile', {
+      const response = await fetch(`${API_BASE}/vendors/me/profile`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
@@ -216,7 +217,7 @@ export default function ProfilePreview() {
     formData.append('profile_image', file);
 
     try {
-      const response = await fetch('http://localhost:5000/api/vendors/me/profile', {
+      const response = await fetch(`${API_BASE}/vendors/me/profile`, {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
@@ -278,7 +279,7 @@ export default function ProfilePreview() {
       <div className="relative h-[400px] w-full group">
         {vendor?.cover_photo_url ? (
           <img 
-            src={vendor.cover_photo_url.startsWith('http') ? vendor.cover_photo_url : `http://localhost:5000${vendor.cover_photo_url}`} 
+            src={vendor.cover_photo_url.startsWith('http') ? vendor.cover_photo_url : `${API_BASE.replace(/\/api\/?$/, '')}${vendor.cover_photo_url}`} 
             alt="Cover" 
             className="w-full h-full object-cover"
           />

@@ -106,13 +106,26 @@ What this does not stop: a vendor who pays a real friend to make a real booking 
 ahead. Requiring an on-platform advance payment before a review counts as "paid booking"
 closes most of that gap, and the field for it already exists.
 
-## 6. Still to do before public launch
+## 6. Running the platform
+
+- **Admin console:** `/admin` on the vendor site. Create the first admin with
+  `cd server && npm run admin:create -- you@company.com "A-long-password" "Your Name"`.
+  Admins cannot be created through signup. The console covers vendor verification
+  (documents, approve or send back with a note), held and reported reviews, and bad-lead reports.
+- **Verification:** unsubmitted -> pending (documents uploaded) -> verified or sent back.
+  The vendor is told by notification and email either way.
+- **Notifications:** new leads, booking requests, confirmations and verification results go
+  to the in-app list and to email (sent by the server once a minute; vendors can switch
+  booking emails off in Settings).
+- **Deploying:** set `VITE_API_URL` for the site build and copy `server/.env.example`.
+  Run `npm run db:migrate` on every release.
+
+## 7. Still to do before public launch
 
 - Razorpay keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`) — plan purchase is coded and
   signature-verified but has only been exercised up to the "payments not configured" response.
-- Admin panel: vendor verification, review moderation queue, lead refund decisions
-  (the API endpoints exist; there is no screen).
 - Phone OTP for customers, so every lead has a verified number.
-- SMS / WhatsApp notifications (today notifications are only written to the database).
+- SMS / WhatsApp notifications (email and in-app are done).
+- Password reset by email.
 - Customer app and website.
 - Legal: terms, refund policy, and a CA's sign-off on GST, TCS and TDS.

@@ -128,7 +128,7 @@ const AuthService = {
         email,
         phone: phone || null,
         password_hash,
-        role: role || 'vendor', // Default to vendor since this is the vendor portal
+        role: role === 'customer' ? 'customer' : 'vendor', // never admin via self-signup
         city: city || null,
       });
       
